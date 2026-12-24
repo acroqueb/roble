@@ -142,11 +142,35 @@ function cuenta(fin, alTic, alFin) {
   reloj = setInterval(tic, 200);
   tic();
 }
+/* ---------- instalación ---------- */
+// Chrome, Edge y Samsung Internet avisan con beforeinstallprompt cuando pueden instalar: ahí va un botón propio,
+// para que nadie tenga que buscar la opción en el menú del navegador. En el resto solo cabe explicar el camino.
+let instalable = null, recienInstalada = false;
+const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function pintarInstalar() {
+  const el = document.getElementById('instalar');
+  if (!el) return;
+  if (instalada()) el.innerHTML = '';
+  else if (recienInstalada) el.innerHTML = '<div class="card">✅ Roble quedó instalada. Ábrela desde su ícono verde, junto a tus otras aplicaciones.</div>';
+  else if (instalable) {
+    el.innerHTML = '<div class="card centro"><p>Deja Roble en tu teléfono, junto a tus otras aplicaciones.</p><button type="button" id="btn-instalar">📲 Instalar Roble</button></div>';
+    on('btn-instalar', async () => { const ev = instalable; instalable = null; try { await ev.prompt(); } catch (_) {} pintarInstalar(); });
+  } else {
+    // En iPhone la app instalada guarda sus datos aparte de Safari: conviene instalar antes de registrarse.
+    el.innerHTML = `<div class="card"><strong>Para instalarla en el teléfono</strong><br>${/iPhone|iPad|iPod/.test(navigator.userAgent)
+      ? 'Abre esta página en Safari, toca el botón Compartir y elige «Agregar a inicio». Hazlo antes de empezar, para que tu avance quede guardado en la app.'
+      : 'Abre esta página en Chrome (no dentro de WhatsApp ni en una pestaña de incógnito), toca los tres puntos ⋮ y elige «Agregar a la pantalla principal» o «Instalar app».'}</div>`;
+  }
+}
+addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); instalable = ev; pintarInstalar(); });
+addEventListener('appinstalled', () => { instalable = null; recienInstalada = true; pintarInstalar(); });
+
 function pintar(html, tab) {
   parar();
   clearInterval(anim);
   pantalla = tab || '';
   app.innerHTML = html;
+  pintarInstalar();
   $('#nav').hidden = !tab;
   document.body.classList.toggle('tabs', !!tab);
   if (tab) {
@@ -171,7 +195,7 @@ function animar() {
 function bienvenida() {
   pintar(`<div class="centro"><div class="emoji">🌳</div><h1>Roble</h1><p class="grande">Tu entrenador de fuerza</p></div>
     <div class="card"><label for="nombre">¿Cómo te llamas?</label><input type="text" id="nombre" maxlength="30" autocomplete="given-name"></div>
-    <button type="button" id="ok" disabled>Comenzar</button>`);
+    <button type="button" id="ok" disabled>Comenzar</button><div id="instalar"></div>`);
   const i = $('#nombre');
   i.oninput = () => { $('#ok').disabled = !i.value.trim(); };
   i.onkeydown = ev => { if (ev.key === 'Enter') $('#ok').click(); };
@@ -299,7 +323,8 @@ function inicio() {
       : E.sesiones.some(s => s.fecha === Coach.fechaLocal(ayer)) ? '<div class="card">Ayer entrenaste: lo ideal es dejar un día de descanso.</div>' : ''}
     <button type="button" id="empezar"${entreno ? ' class="sec"' : ''}>${entreno ? 'Entrenar de nuevo' : '💪 Empezar sesión'}</button>
     ${tarjetaSemana()}
-    ${Coach.testPendiente(E, h) ? '<div class="card"><h2>🎯 Toca medir tu progreso (5 minutos)</h2><button type="button" class="sec" id="medir">Medir ahora</button></div>' : ''}`, 'inicio');
+    ${Coach.testPendiente(E, h) ? '<div class="card"><h2>🎯 Toca medir tu progreso (5 minutos)</h2><button type="button" class="sec" id="medir">Medir ahora</button></div>' : ''}
+    <div id="instalar"></div>`, 'inicio');
   on('empezar', empezar);
   on('medir', () => reevaluar(inicio));
 }
