@@ -1,52 +1,98 @@
 // Roble: lógica pura (sin DOM). La usan la página, el service worker y node.
 'use strict';
 const Coach = (() => {
+  const VERSION = 2; // index.html la compara para detectar una página mezclada con otro coach.js
   const IMG_EXT = 'svg';
-  const DESCANSO = { centro: 45, equilibrio: 20 };
+  const DESCANSO = { espalda: 45, aguante: 45, centro: 45, agarre: 45, equilibrio: 20 };
 
   const n = (nombre, img, claves, porLado = false) => ({ nombre, img, claves, porLado });
-  const mov = (id, titulo, unidad, min, max, paso, niveles) => ({ id, titulo, unidad, min, max, paso, niveles });
+  // op: si (para quién existe), extra (no es de la base), carga (también se progresa con más peso),
+  // prep (segundos de «Prepárate») y bici (para qué sirve arriba de la bicicleta).
+  const mov = (id, titulo, unidad, min, max, paso, niveles, op = {}) => ({ id, titulo, unidad, min, max, paso, niveles, ...op });
+  // var: [[condición, cambios], ...]; la primera que se cumpla reemplaza nombre, dibujo o claves.
+  const con = (nivel, ...variantes) => ({ ...nivel, var: variantes });
+  const conBandas = e => e.equipo.bandas, sinBandas = e => !e.equipo.bandas;
+  const conMancuernas = e => e.equipo.mancuernas, sinMancuernas = e => !e.equipo.mancuernas;
 
-  const REMO = ['Ancla la banda en una puerta bien cerrada, a la altura del pecho', 'Tira de las asas llevando los codos hacia atrás', 'Junta los omóplatos y vuelve lento'];
+  const REMO = ['Engancha la banda en la manilla de una puerta bien cerrada, que abra hacia el otro lado (o usa el anclaje de puerta de tu set)', 'De frente a la puerta, aléjate hasta que la banda quede tensa con los brazos estirados', 'Tira llevando los codos hacia atrás, pegados al cuerpo, y junta los omóplatos', 'Vuelve lento'];
+  const PESO = 'Parte con poco peso: las 2 últimas repeticiones deben costar, pero salir bien';
+  const PIES = 'El dibujo muestra los pies vistos desde arriba';
   const RESPIRA = 'Respira normal: no aguantes el aire';
+  const TIRON_BICI = 'Espalda fuerte para tirar del manillar cuando el camino sube.';
 
-  // img null = sin dibujo. Va así donde el único disponible mostraría otra cosa
-  // (sentadilla profunda sin silla, plancha en el suelo): un dibujo equivocado pesa más que el texto.
+  const remo = (nombre, [primera, ...resto]) => con(n(nombre, 'one-arm-dumbbell-row', [primera, PESO, ...resto], true),
+    [sinMancuernas, { claves: ['Como peso, usa un bidón de agua de 5 litros o una mochila con libros', PESO, primera, ...resto] }]);
+
+  // img: un nombre (3 cuadros, -1..-3) o una lista de cuadros sueltos (dibujo fijo o de dos).
+  // Solo se usan dibujos que muestran lo que dice el texto: uno equivocado pesa más que no tener.
   const MOVS = [
     mov('piernas', 'Piernas', 'rep', 8, 12, 1, [
-      n('Pararse de la silla con ayuda de las manos', null, ['Silla firme, apoyada contra la pared', 'Pies al ancho de las caderas', 'Empuja con las piernas; las manos solo ayudan', 'Baja lento, sin dejarte caer']),
-      n('Pararse de la silla sin manos', null, ['Silla firme, apoyada contra la pared', 'Brazos cruzados sobre el pecho', 'Inclina el tronco adelante y párate del todo', 'Baja lento, contando 3 segundos']),
+      n('Pararse de la silla con ayuda de las manos', 'pararse-silla-manos', ['Silla firme, apoyada contra la pared', 'Pies al ancho de las caderas', 'Empuja con las piernas; las manos solo ayudan', 'Baja lento, sin dejarte caer']),
+      n('Pararse de la silla sin manos', 'pararse-silla', ['Silla firme, apoyada contra la pared', 'Brazos cruzados sobre el pecho', 'Inclina el tronco adelante y párate del todo', 'Baja lento, contando 3 segundos']),
       n('Sentadilla tocando la silla', 'bodyweight-squat', ['Baja hasta rozar la silla y sube sin sentarte', 'Rodillas apuntando hacia los pies', 'Peso en los talones']),
       n('Sentadilla libre', 'bodyweight-squat', ['Sin silla: baja como si te fueras a sentar', 'Baja solo hasta donde te sientas seguro', 'Espalda larga, mirada al frente']),
-      n('Sentadilla con banda', 'banded-squat', ['Pisa la banda con ambos pies', 'Asas a la altura de los hombros', 'Sube empujando contra la banda'])]),
+      con(n('Sentadilla con banda', 'banded-squat', ['Pisa la banda con ambos pies', 'Asas a la altura de los hombros', 'Sube empujando contra la banda']),
+        [conMancuernas, { nombre: 'Sentadilla con mancuerna al pecho', img: 'goblet-squat', claves: ['Sostén una mancuerna con las dos manos, pegada al pecho', PESO, 'Pies un poco más abiertos que las caderas', 'Baja como si te sentaras, solo hasta donde te sientas seguro', 'Sube empujando con los talones'] }],
+        [sinBandas, { nombre: 'Sentadilla lenta', img: 'bodyweight-squat', claves: ['Baja contando 4 segundos', 'Quédate 1 segundo abajo', 'Sube a ritmo normal', 'Baja solo hasta donde te sientas seguro'] }])],
+      { bici: 'Más fuerza para subir cuestas sin bajarte de la bici.' }),
     mov('empuje', 'Empuje', 'rep', 8, 12, 1, [
       n('Flexiones en la pared', 'wall-push-up', ['Manos en la pared, a la altura del pecho', 'Cuerpo recto como una tabla', 'Acerca el pecho a la pared y empuja']),
       n('Flexiones en el mesón', 'incline-push-up', ['Manos en el borde de un mesón firme', 'Cuerpo recto de la cabeza a los talones', 'Baja el pecho hacia el borde y empuja']),
       n('Flexiones en silla firme', 'incline-push-up', ['Silla apoyada contra la pared para que no se mueva', 'Manos en el asiento, cuerpo recto', 'Baja controlado y empuja']),
       n('Flexiones de rodillas', 'knee-push-up', ['En la colchoneta, rodillas apoyadas', 'Cuerpo recto de las rodillas a la cabeza', 'Baja el pecho entre las manos y empuja']),
-      n('Flexiones completas', 'push-up', ['Apoyo en manos y puntas de los pies', 'Abdomen firme, sin hundir la cintura', 'Baja controlado y empuja'])]),
+      n('Flexiones completas', 'push-up', ['Apoyo en manos y puntas de los pies', 'Abdomen firme, sin hundir la cintura', 'Baja controlado y empuja'])],
+      { bici: 'Brazos y pecho firmes para sostener el manillar en las bajadas.' }),
     mov('tiron', 'Tirón', 'rep', 8, 12, 1,
-      ['1 (la más liviana)', '2', '3', '4', '5 (la más fuerte)'].map(k => n('Remo con banda ' + k, 'banded-row', REMO))),
+      ['1 (la más liviana)', '2', '3', '4', '5 (la más fuerte)'].map(k => n('Remo con banda ' + k, 'banded-row', REMO)),
+      { si: conBandas, bici: TIRON_BICI }),
+    mov('remo', 'Tirón', 'rep', 8, 12, 1, [
+      remo('Remo a una mano apoyado en la silla', ['Como en el dibujo, pero apoyado en una silla firme y con los dos pies en el suelo', 'Espalda recta, inclinada hacia adelante', 'Sube el peso hacia la cadera, con el codo pegado al cuerpo', 'Baja lento']),
+      remo('Remo a una mano con pausa arriba', ['Igual que antes, pero mantén 2 segundos arriba', 'Lleva el omóplato hacia la columna', 'Baja lento, contando 3 segundos'])],
+      { si: sinBandas, carga: true, bici: TIRON_BICI }),
     mov('cadera', 'Cadera y glúteos', 'rep', 8, 12, 1, [
-      n('Puente de glúteos', 'glute-bridge', ['Boca arriba en la colchoneta (o sobre la cama), rodillas dobladas', 'Aprieta los glúteos y sube la cadera', 'Baja lento']),
+      n('Puente de glúteos', 'glute-bridge', ['Boca arriba en la colchoneta (o sobre la cama), rodillas dobladas y pies apoyados', 'Aprieta los glúteos y sube la cadera hasta que rodillas, cadera y hombros queden en línea', 'Baja lento']),
       n('Puente de glúteos con pausa', 'glute-bridge', ['Sube la cadera y mantén 3 segundos arriba', 'Aprieta los glúteos, sin arquear la espalda', 'Baja lento']),
       n('Puente con marcha', 'glute-bridge-march', ['Con la cadera arriba, levanta un pie y luego el otro', 'La cadera no se cae ni se gira', 'Cada pie cuenta como una repetición']),
-      n('Puente a una pierna', 'single-leg-glute-bridge', ['Una pierna estirada, sube con la otra', 'Cadera nivelada', 'Haz las repeticiones con cada pierna'], true)]),
+      n('Puente a una pierna', 'single-leg-glute-bridge', ['Una pierna estirada, sube con la otra', 'Cadera nivelada', 'Haz las repeticiones con cada pierna'], true)],
+      { bici: 'De los glúteos sale la potencia de cada pedalazo.' }),
+    mov('espalda', 'Espalda de ciclista', 'rep', 6, 10, 1, [
+      n('Perro de caza', ['bird-dog-1', 'bird-dog-3'], ['En la colchoneta, apoyado en manos y rodillas', 'Estira un brazo adelante y la pierna contraria atrás, sin girar la cadera', 'Vuelve lento y cambia de lado', 'Si cuesta mantener el equilibrio, estira solo la pierna'], true),
+      n('Perro de caza con pausa', ['bird-dog-1', 'bird-dog-3'], ['Igual que antes, pero mantén 3 segundos arriba', 'Espalda plana, como una mesa', 'Abdomen firme: la cintura no se hunde'], true)],
+      { si: e => e.bici, extra: true, bici: 'Espalda baja que aguanta más tiempo sobre el sillín.' }),
+    mov('hombros', 'Hombros', 'rep', 8, 12, 1, [
+      n('Press de hombros sentado', 'seated-dumbbell-press', ['Sentado en una silla con respaldo, espalda apoyada', PESO, 'Mancuernas a la altura de los hombros; sube sin arquear la espalda', 'Baja lento hasta los hombros', 'Si el hombro molesta, sube solo hasta donde no duela']),
+      n('Press de hombros de pie', 'standing-dumbbell-press', ['De pie, pies al ancho de las caderas, abdomen firme', 'Sube las mancuernas sin echar el cuerpo hacia atrás', 'Baja lento hasta los hombros'])],
+      { si: conMancuernas, extra: true, carga: true, bici: 'Hombros que absorben los golpes del camino.' }),
     mov('pantorrillas', 'Pantorrillas', 'rep', 10, 15, 1, [
-      n('Elevación de talones con apoyo', 'standing-calf-raise', ['De pie, manos en el respaldo de una silla', 'Sube a la punta de los pies', 'Baja lento']),
-      n('Elevación de talones lenta', 'standing-calf-raise', ['Sube en 1 segundo, baja en 3 segundos', 'Apóyate solo con la punta de los dedos']),
-      n('Elevación de talones a un pie', 'single-leg-calf-raise', ['Afírmate de una silla o mesón', 'Sube y baja con un solo pie', 'Haz las repeticiones con cada pie'], true)]),
+      n('Elevación de talones con apoyo', 'calf-raise', ['De pie, manos en el respaldo de una silla firme o en un mesón', 'Sube a la punta de los pies, lo más alto que puedas', 'Aguanta 1 segundo arriba y baja lento']),
+      n('Elevación de talones lenta', 'calf-raise', ['Sube en 1 segundo, baja en 3 segundos', 'Apóyate solo con la punta de los dedos']),
+      n('Elevación de talones a un pie', 'single-leg-calf-raise', ['Afírmate de una silla o mesón', 'Sube y baja con un solo pie', 'Haz las repeticiones con cada pie'], true)],
+      { bici: 'Empuje en cada pedalazo y tobillos más firmes.' }),
+    mov('brazos', 'Brazos', 'rep', 8, 12, 1, [
+      n('Curl de bíceps', 'bicep-curl', ['De pie o sentado, una mancuerna en cada mano', PESO, 'Codos pegados al cuerpo', 'Sube una mano y luego la otra, sin balancear el tronco', 'Baja lento, contando 3 segundos'], true),
+      n('Curl martillo', 'hammer-curl', ['Palmas mirándose, como si sostuvieras un martillo', PESO, 'Codos pegados al cuerpo', 'Sube y baja lento, sin balancear'], true)],
+      { si: conMancuernas, extra: true, carga: true, bici: 'Brazos que frenan y maniobran sin cansarse.' }),
+    mov('aguante', 'Piernas de ciclista', 'seg', 10, 30, 5, [
+      n('Sentadilla en la pared', 'wall-sit', ['Espalda apoyada en la pared, pies un paso adelante', 'Baja deslizando la espalda, solo hasta la altura de un taburete alto', 'El dibujo muestra lo más profundo: no hace falta llegar ahí', 'Rodillas sobre los tobillos', RESPIRA]),
+      n('Sentadilla en la pared profunda', 'wall-sit', ['Baja hasta que los muslos queden casi paralelos al suelo', 'Espalda pegada a la pared, peso en los talones', 'Si molestan las rodillas, sube un poco', RESPIRA])],
+      { si: e => e.bici, extra: true, prep: 8, bici: 'Aguante para pedalear de pie y para las bajadas.' }),
     mov('centro', 'Abdomen y espalda', 'seg', 10, 30, 5, [
-      n('Plancha en el mesón', null, ['Manos o antebrazos en un mesón firme, pies atrás', 'Cuerpo recto como una tabla', RESPIRA]),
-      n('Plancha en silla firme', null, ['Silla contra la pared, manos en el asiento', 'Cuerpo recto, abdomen firme', RESPIRA]),
-      n('Plancha de rodillas', null, ['En la colchoneta, antebrazos y rodillas apoyados', 'Cuerpo recto de las rodillas a la cabeza', RESPIRA]),
-      n('Plancha completa', 'plank', ['Antebrazos y puntas de los pies', 'No hundas la cintura', RESPIRA])]),
+      n('Plancha en el mesón', ['incline-push-up-1'], ['Manos en el borde de un mesón firme, brazos estirados', 'Camina con los pies hacia atrás hasta que el cuerpo quede recto como una tabla', 'Quédate quieto: no es una flexión', 'Si te molestan las muñecas, apoya los antebrazos', RESPIRA]),
+      n('Plancha en silla firme', ['incline-push-up-1'], ['Silla contra la pared para que no se mueva; manos en el asiento, brazos estirados', 'Cuerpo recto de la cabeza a los talones, abdomen firme', RESPIRA]),
+      n('Plancha de rodillas', ['plank-3'], ['En la colchoneta, antebrazos y rodillas apoyados', 'Cuerpo recto de las rodillas a la cabeza', RESPIRA]),
+      n('Plancha completa', ['plank-1'], ['Antebrazos y puntas de los pies', 'No hundas la cintura', RESPIRA])],
+      { prep: 10, bici: 'Tronco firme: menos dolor de espalda arriba de la bici.' }),
+    mov('agarre', 'Agarre', 'seg', 20, 40, 5, [
+      n('Sostener las mancuernas de pie', 'farmer-carry', ['De pie, una mancuerna en cada mano, brazos estirados', 'Elige un peso que puedas sostener sin que se te suelten las manos', 'Hombros atrás y abajo, pecho arriba', 'Aprieta fuerte las mancuernas todo el tiempo', RESPIRA]),
+      n('Caminata del granjero', 'farmer-carry', ['Camina despacio por un pasillo despejado, ida y vuelta', 'Pasos cortos, mirada al frente, hombros atrás', 'Si se te sueltan las manos, deja las mancuernas en el suelo y descansa'])],
+      { si: conMancuernas, extra: true, carga: true, prep: 8, bici: 'Manos que aguantan el manillar en terreno difícil.' }),
     mov('equilibrio', 'Equilibrio', 'seg', 15, 30, 5, [
-      n('De pie con los pies juntos', null, ['Ponte junto a un mesón o silla firme para afirmarte', 'Pies juntos, mirada al frente', 'Suelta el apoyo solo si te sientes seguro']),
-      n('Un pie medio paso adelante', null, ['Junto a un mesón o silla firme', 'El talón de un pie al lado del dedo gordo del otro', 'Mirada al frente'], true),
-      n('Un pie delante del otro', null, ['Junto a un mesón o silla firme', 'Talón tocando la punta del otro pie, como sobre una cuerda', 'Mirada al frente'], true),
-      n('Parado en un pie', null, ['Junto a un mesón o silla firme', 'Levanta un pie unos centímetros', 'Mano cerca del apoyo, lista para afirmarte'], true),
-      n('Parado en un pie girando la cabeza', null, ['Junto a un mesón o silla firme', 'En un pie, gira la cabeza lento a un lado y al otro', 'Mano cerca del apoyo'], true)]),
+      n('De pie con los pies juntos', ['pies-juntos'], ['Ponte junto a un mesón o silla firme para afirmarte', 'Pies juntos, mirada al frente', 'Suelta el apoyo solo si te sientes seguro', PIES]),
+      n('Un pie medio paso adelante', ['pies-medio-paso'], ['Junto a un mesón o silla firme', 'El talón de un pie al lado del dedo gordo del otro', 'Mirada al frente', PIES], true),
+      n('Un pie delante del otro', ['pies-en-linea'], ['Junto a un mesón o silla firme', 'Talón tocando la punta del otro pie, como sobre una cuerda', 'Mirada al frente', PIES], true),
+      n('Parado en un pie', ['un-pie'], ['Junto a un mesón o silla firme', 'Levanta un pie unos centímetros', 'Mano cerca del apoyo, lista para afirmarte', PIES], true),
+      n('Parado en un pie girando la cabeza', ['un-pie'], ['Junto a un mesón o silla firme', 'En un pie, gira la cabeza lento a un lado y al otro', 'Mano cerca del apoyo', PIES], true)],
+      { bici: 'Más control a baja velocidad y al poner el pie en el suelo.' }),
   ];
 
   const CALENTAMIENTO = [
@@ -61,31 +107,52 @@ const Coach = (() => {
   const dia = f => { const [a, m, d] = f.split('-').map(Number); return Date.UTC(a, m - 1, d) / 864e5; };
   const lunes = f => dia(f) - (dia(f) + 3) % 7; // 1970-01-01 fue jueves
 
-  const frames = img => img ? [1, 2, 3].map(i => `./img/${img}-${i}.${IMG_EXT}`) : null;
-  const assets = () => [...new Set([...MOVS.flatMap(m => m.niveles), ...CALENTAMIENTO].flatMap(x => frames(x.img) || []))];
+  const frames = img => img ? (Array.isArray(img) ? img : [1, 2, 3].map(i => `${img}-${i}`)).map(x => `./img/${x}.${IMG_EXT}`) : null;
+  const assets = () => [...new Set([...MOVS.flatMap(m => m.niveles.flatMap(x => [x, ...(x.var || []).map(v => v[1])])), ...CALENTAMIENTO].flatMap(x => frames(x.img) || []))];
+  const nivelDe = (mv, lvl, estado) => {
+    const nv = mv.niveles[lvl], v = (nv.var || []).find(([si]) => si(estado));
+    return { ...nv, ...(v && v[1]) };
+  };
+  const movNuevo = mv => ({ lvl: 0, sets: 2, reps: mv.min });
 
   const nuevoEstado = (nombre, hoy) => ({
-    v: 1, nombre, creado: hoy, voz: true, xp: 0, subidas: 0, dolor: {}, tests: [], sesiones: [], logros: {},
-    movs: Object.fromEntries(MOVS.map(m => [m.id, { lvl: 0, sets: 2, reps: m.min }])),
+    v: 1, nombre, creado: hoy, voz: true, xp: 0, subidas: 0, dolor: {}, cuidado: {}, tests: [], sesiones: [], logros: {},
+    movs: Object.fromEntries(MOVS.map(m => [m.id, movNuevo(m)])),
+    equipo: { bandas: false, mancuernas: false }, bici: false, salidas: [], fuera: [],
   });
+
+  // Completa lo que le falta a un estado de la versión anterior, sin tocar lo que ya tiene.
+  function migrar(s) {
+    if (!s || typeof s !== 'object' || s.v !== 1) return s;
+    const falta = (o, k, v) => { if (o[k] === undefined) o[k] = v; };
+    if (s.equipo === undefined) s.novedades = true; // viene de la versión publicada antes: hay que contarle lo nuevo
+    falta(s, 'equipo', { bandas: true, mancuernas: false }); // a quienes ya la usan se les pidió tener bandas
+    falta(s, 'cuidado', {});
+    falta(s, 'bici', false);
+    falta(s, 'salidas', []);
+    falta(s, 'fuera', []);
+    if (s.movs && typeof s.movs === 'object') for (const mv of MOVS) falta(s.movs, mv.id, movNuevo(mv));
+    return s;
+  }
 
   function nivelesIniciales({ silla, pared, equilibrio }) {
     const hay = v => v !== null && v !== undefined;
     const lvl = {
       piernas: !hay(silla) || silla < 8 ? 0 : silla < 12 ? 1 : silla < 17 ? 2 : 3,
       empuje: hay(pared) && pared >= 12 ? 1 : 0,
-      equilibrio: !hay(equilibrio) ? 0 : equilibrio < 3 ? 1 : equilibrio < 10 ? 2 : 3,
+      equilibrio: !hay(equilibrio) ? 0 : equilibrio < 5 ? 1 : equilibrio < 20 ? 2 : 3,
     };
     return Object.fromEntries(MOVS.map(m => [m.id, { lvl: lvl[m.id] || 0, sets: 2, reps: m.min }]));
   }
 
-  function aplicar(m, mv, resultado) {
+  // puedeSubir = false: ya subieron de nivel dos ejercicios en esta sesión.
+  function aplicar(m, mv, resultado, puedeSubir = true) {
     const est = (lvl, sets, reps, evento = null) => ({ m: { lvl, sets, reps }, evento });
     const siguiente = () =>
       m.sets === 2 ? est(m.lvl, 3, mv.min)
-        : m.lvl < mv.niveles.length - 1 ? est(m.lvl + 1, 2, mv.min, 'sube')
-          : est(m.lvl, 3, mv.max, 'max');
-    if (resultado === 'facil') return siguiente();
+        : m.lvl === mv.niveles.length - 1 ? est(m.lvl, 3, mv.max, 'max')
+          : puedeSubir ? est(m.lvl + 1, 2, mv.min, 'sube') : est(m.lvl, 3, mv.max, 'casi');
+    if (resultado === 'facil') return m.reps >= mv.max ? siguiente() : est(m.lvl, m.sets, Math.min(mv.max, m.reps + 2 * mv.paso));
     if (resultado === 'bien') return m.reps + mv.paso > mv.max ? siguiente() : est(m.lvl, m.sets, m.reps + mv.paso);
     if (resultado === 'nopude') {
       const r = m.reps - 2 * mv.paso;
@@ -96,25 +163,55 @@ const Coach = (() => {
     return est(m.lvl, m.sets, m.reps);
   }
 
-  const plan = estado => MOVS.map(mv => {
-    const s = estado.movs[mv.id], nv = mv.niveles[s.lvl];
+  const disponibles = estado => MOVS.filter(mv => !mv.si || mv.si(estado));
+  const plan = estado => disponibles(estado).map(mv => {
+    const s = estado.movs[mv.id], nv = nivelDe(mv, s.lvl, estado);
     return {
       id: mv.id, titulo: mv.titulo, nombre: nv.nombre, img: frames(nv.img), claves: nv.claves, sets: s.sets,
       objetivo: s.reps, unidad: mv.unidad, porLado: nv.porLado, lvl: s.lvl, totalNiveles: mv.niveles.length,
-      descanso: DESCANSO[mv.id] || 60,
+      descanso: DESCANSO[mv.id] || 60, extra: !!mv.extra, carga: !!mv.carga, prep: mv.prep || 5,
+      bici: estado.bici ? mv.bici : null,
+      cuidado: estado.cuidado[mv.id] !== undefined && s.lvl >= estado.cuidado[mv.id], pausa: estado.fuera.includes(mv.id),
     };
   });
+
+  // Los extras rotan de a dos para que la sesión no se alargue.
+  function extrasDeHoy(estado) {
+    const ids = disponibles(estado).filter(m => m.extra).map(m => m.id), k = estado.sesiones.length;
+    return ids.length <= 2 ? ids : [ids[2 * k % ids.length], ids[(2 * k + 1) % ids.length]];
+  }
+  const delDia = estado => {
+    const extras = extrasDeHoy(estado);
+    return disponibles(estado).filter(m => !m.extra || extras.includes(m.id)).map(m => m.id);
+  };
+  const recomendados = estado => delDia(estado).filter(id => !estado.fuera.includes(id));
+  // Volver a marcar un ejercicio en pausa lo reactiva; desmarcarlo un día no lo saca de los siguientes.
+  function elegir(estado, marcados) {
+    estado.fuera = estado.fuera.filter(id => !marcados.includes(id));
+    return disponibles(estado).map(m => m.id).filter(id => marcados.includes(id));
+  }
+  // ponytail: estimación gruesa (4 s por repetición, sin cambios de lado ni pausas para leer).
+  function minutos(estado, ids) {
+    const seg = plan(estado).filter(p => ids.includes(p.id)).reduce((t, p) =>
+      t + p.sets * ((p.unidad === 'seg' ? p.objetivo + p.prep : 4 * p.objetivo) * (p.porLado ? 2 : 1) + p.descanso), 4 * 60);
+    return Math.max(5, 5 * Math.round(seg / 300));
+  }
 
   function xpNivel(xp) {
     const nivel = 1 + Math.floor(Math.sqrt(xp / 100));
     const [titulo, emoji] = TITULOS[Math.min(nivel, TITULOS.length) - 1];
-    return { nivel, titulo, emoji, base: 100 * (nivel - 1) ** 2, siguiente: 100 * nivel ** 2 };
+    const p = TITULOS[nivel];
+    return { nivel, titulo, emoji, base: 100 * (nivel - 1) ** 2, siguiente: 100 * nivel ** 2, proximo: p ? { titulo: p[0], emoji: p[1] } : null };
   }
+
+  // Las sesiones cortas suman series y puntos, pero no cuentan como sesión.
+  const completas = estado => estado.sesiones.filter(s => !s.corta);
+  const totales = estado => ({ sesiones: completas(estado).length, series: estado.sesiones.reduce((t, s) => t + (s.series || 0), 0) });
 
   // { lunes: cantidad de días distintos con sesión }
   function diasPorSemana(estado) {
     const r = {};
-    for (const f of new Set(estado.sesiones.map(s => s.fecha))) r[lunes(f)] = (r[lunes(f)] || 0) + 1;
+    for (const f of new Set(completas(estado).map(s => s.fecha))) r[lunes(f)] = (r[lunes(f)] || 0) + 1;
     return r;
   }
 
@@ -124,32 +221,68 @@ const Coach = (() => {
     const hechas = w[l] || 0;
     if (hechas < 2) l -= 7;
     while (w[l] >= 2) { racha++; l -= 7; }
-    return { hechas, meta: 3, racha };
+    let mejor = 0, seguidas = 0, previa = -Infinity;
+    for (const k of Object.keys(w).map(Number).filter(k => w[k] >= 2).sort((a, b) => a - b)) {
+      seguidas = k - previa === 7 ? seguidas + 1 : 1;
+      previa = k;
+      mejor = Math.max(mejor, seguidas);
+    }
+    return { hechas, meta: 3, racha, mejor, salidas: estado.salidas.filter(x => lunes(x.fecha) === lunes(hoy)).length };
   }
 
   const testPendiente = (estado, hoy) =>
     estado.tests.length > 0 && dia(hoy) - dia(estado.tests[estado.tests.length - 1].fecha) >= 28;
 
-  const logro = (id, emoji, titulo, desc, pred) => ({ id, emoji, titulo, desc, pred });
-  const sesiones = k => s => s.sesiones.length >= k;
+  const logro = (id, emoji, titulo, desc, pred, prog) => ({ id, emoji, titulo, desc, pred, prog });
+  // Logro de conteo: prog devuelve [llevas, meta].
+  const conteo = (id, emoji, titulo, desc, meta, llevas) => {
+    const prog = (s, hoy) => [Math.min(llevas(s, hoy), meta), meta];
+    return logro(id, emoji, titulo, desc, (s, hoy) => prog(s, hoy)[0] >= meta, prog);
+  };
+  const nSesiones = s => totales(s).sesiones, nSeries = s => totales(s).series, nRacha = (s, hoy) => semana(s, hoy).mejor;
   const LOGROS = [
-    logro('primera', '👣', 'Primer paso', 'Completa tu primera sesión', sesiones(1)),
+    conteo('primera', '👣', 'Primer paso', 'Completa tu primera sesión', 1, nSesiones),
+    conteo('s5', '🎖️', '5 sesiones', 'Completa 5 sesiones', 5, nSesiones),
+    conteo('s10', '🥉', '10 sesiones', 'Completa 10 sesiones', 10, nSesiones),
+    conteo('s25', '🥈', '25 sesiones', 'Completa 25 sesiones', 25, nSesiones),
+    conteo('s50', '🥇', '50 sesiones', 'Completa 50 sesiones', 50, nSesiones),
     logro('semana3', '📅', 'Semana completa', 'Entrena 3 días en una misma semana', s => Object.values(diasPorSemana(s)).some(d => d >= 3)),
-    logro('racha4', '🔥', 'Un mes constante', '4 semanas seguidas con 2 días o más', (s, hoy) => semana(s, hoy).racha >= 4),
-    logro('racha12', '🌳', 'Tres meses de roble', '12 semanas seguidas con 2 días o más', (s, hoy) => semana(s, hoy).racha >= 12),
-    logro('s10', '🥉', '10 sesiones', 'Completa 10 sesiones', sesiones(10)),
-    logro('s25', '🥈', '25 sesiones', 'Completa 25 sesiones', sesiones(25)),
-    logro('s50', '🥇', '50 sesiones', 'Completa 50 sesiones', sesiones(50)),
-    logro('sube', '💪', 'Más fuerte', 'Sube a un ejercicio más exigente', s => s.subidas > 0),
+    conteo('racha2', '✌️', 'Dos semanas seguidas', '2 semanas seguidas con 2 sesiones o más', 2, nRacha),
+    conteo('racha4', '🔥', 'Un mes constante', '4 semanas seguidas con 2 sesiones o más', 4, nRacha),
+    conteo('racha12', '🌳', 'Tres meses de roble', '12 semanas seguidas con 2 sesiones o más', 12, nRacha),
+    conteo('series100', '💯', '100 series', 'Completa 100 series en total', 100, nSeries),
+    conteo('series500', '🏋️', '500 series', 'Completa 500 series en total', 500, nSeries),
+    logro('sube', '💪', 'Más fuerte', 'Pasa a un ejercicio más exigente', s => s.subidas > 0),
     logro('medido', '📏', 'Medido y comprobado', 'Mejora tu prueba de la silla', s => {
       const a = s.tests[0], b = s.tests[s.tests.length - 1];
       return !!a && a.silla !== null && b.silla !== null && b.silla > a.silla;
     }),
-    logro('equilibrista', '🤸', 'Equilibrista', 'Llega a pararte en un pie', s => s.movs.equilibrio.lvl >= 3),
+    logro('equilibrista', '🤸', 'Equilibrista', 'Llega al ejercicio de pararte en un pie', s => s.movs.equilibrio.lvl >= 3),
+    ...[logro('pedal1', '🚵', 'A rodar', 'Anota tu primera salida en bicicleta', s => s.salidas.length >= 1),
+      logro('hora', '⏱️', 'Una hora pedaleando', 'Anota una salida de 1 hora o más', s => s.salidas.some(x => x.min >= 60)),
+      conteo('pedal5', '🚴', 'Cinco salidas', 'Anota 5 salidas en bicicleta', 5, s => s.salidas.length),
+      logro('redonda', '🌄', 'Semana redonda', 'En una misma semana: 2 sesiones de fuerza y 1 salida en bici', s => {
+        const w = diasPorSemana(s);
+        return s.salidas.some(x => w[lunes(x.fecha)] >= 2);
+      }),
+      logro('cuesta', '⛰️', 'Piernas para la cuesta', 'Párate 12 veces o más en la prueba de la silla', s => s.tests.some(t => t.silla >= 12)),
+      logro('firme', '🦶', 'Pie firme', 'Aguanta 10 segundos o más en la prueba de equilibrio', s => s.tests.some(t => t.equilibrio >= 10)),
+    ].map(l => ({ ...l, si: s => s.bici })), // solo se muestran a quien anda en bici o ya los ganó
   ];
 
+  // El logro de conteo que está más cerca. Uno ya cumplido (se entrega al terminar la próxima sesión) no se anuncia.
+  function proximoLogro(estado, hoy) {
+    let cerca = null;
+    for (const { id, emoji, titulo, desc, prog, si } of LOGROS) {
+      if (!prog || estado.logros[id] || (si && !si(estado))) continue;
+      const [llevas, meta] = prog(estado, hoy);
+      if (llevas < meta && (!cerca || llevas / meta > cerca.llevas / cerca.meta)) cerca = { id, emoji, titulo, desc, llevas, meta };
+    }
+    return cerca;
+  }
+
   function otorgar(estado, hoy) {
-    const nuevos = LOGROS.filter(l => !estado.logros[l.id] && l.pred(estado, hoy)).map(l => l.id);
+    const nuevos = LOGROS.filter(l => !estado.logros[l.id] && (!l.si || l.si(estado)) && l.pred(estado, hoy)).map(l => l.id);
     for (const id of nuevos) estado.logros[id] = hoy;
     return nuevos;
   }
@@ -163,23 +296,73 @@ const Coach = (() => {
     return { xp: 100, logros: otorgar(estado, hoy), nivelAntes, nivelDespues: xpNivel(estado.xp).nivel };
   }
 
+  // Segunda vez que duele, o duele ya en la versión más suave: se deja en pausa.
+  const dolorPausa = (estado, id) => (estado.dolor[id] || 0) + 1 >= 2 || estado.movs[id].lvl === 0;
+
   function terminarSesion(estado, resultados, hoy) {
     const nivelAntes = xpNivel(estado.xp).nivel, eventos = [];
-    let series = 0;
+    let series = 0, subidas = 0;
     for (const r of resultados) {
-      const mv = MOVS.find(x => x.id === r.id);
-      const { m, evento } = aplicar(estado.movs[r.id], mv, r.resultado);
+      const mv = MOVS.find(x => x.id === r.id), antes = estado.movs[r.id];
+      const duele = r.resultado === 'dolor', pausa = duele && dolorPausa(estado, r.id);
+      let { m, evento } = aplicar(antes, mv, r.resultado, subidas < 2);
       estado.movs[r.id] = m;
       series += r.series;
-      if (r.resultado === 'dolor') estado.dolor[r.id] = (estado.dolor[r.id] || 0) + 1;
-      if (evento) eventos.push({ id: r.id, evento, nombre: mv.niveles[m.lvl].nombre });
+      if (evento === 'sube') subidas++;
+      if (duele) {
+        estado.dolor[r.id] = (estado.dolor[r.id] || 0) + 1;
+        estado.cuidado[r.id] = pausa ? m.lvl : antes.lvl; // en pausa: avisa apenas lo retome, en la etapa en que quede
+        if (pausa) {
+          if (!estado.fuera.includes(r.id)) estado.fuera.push(r.id);
+          evento = 'pausa';
+        }
+      } else if (['facil', 'bien', 'dificil'].includes(r.resultado) && antes.lvl >= estado.cuidado[r.id]) {
+        delete estado.cuidado[r.id]; // volvió al nivel donde dolía y no dolió
+        estado.dolor[r.id] = 0;
+      }
+      if (evento) eventos.push({ id: r.id, evento, nombre: nivelDe(mv, m.lvl, estado).nombre, ...(evento === 'baja' && { causa: r.resultado }) });
     }
-    const subidas = eventos.filter(e => e.evento === 'sube').length;
-    const xp = 10 * series + (series ? 50 : 0) + 30 * subidas;
+    const corta = resultados.filter(r => r.series > 0).length < 3;
+    const xp = 10 * series + (corta ? 0 : 50) + 30 * subidas;
     estado.xp += xp;
     estado.subidas += subidas;
-    if (series) estado.sesiones.push({ fecha: hoy, xp, series }); // sin series no hay sesión: no cuenta para la racha
-    return { xp, eventos, logros: otorgar(estado, hoy), nivelAntes, nivelDespues: xpNivel(estado.xp).nivel };
+    if (series) estado.sesiones.push({ fecha: hoy, xp, series, ...(corta && { corta }) }); // sin series no hay sesión
+    return { xp, corta, eventos, logros: otorgar(estado, hoy), nivelAntes, nivelDespues: xpNivel(estado.xp).nivel };
+  }
+
+  // Tras 14 días o más sin entrenar se parte más suave. Se aplica una sola vez por pausa.
+  function retomar(estado, hoy) {
+    const ultima = estado.sesiones.map(s => s.fecha).sort().pop();
+    if (!ultima) return null;
+    const dias = dia(hoy) - dia(ultima);
+    if (dias < 14) return null;
+    if (estado.retomo !== ultima) {
+      estado.retomo = ultima;
+      for (const mv of MOVS) {
+        const { lvl } = estado.movs[mv.id];
+        estado.movs[mv.id] = { ...movNuevo(mv), lvl: dias >= 60 ? Math.max(0, lvl - 1) : lvl };
+      }
+    }
+    return { dias };
+  }
+
+  // Una salida por fecha: anotarla de nuevo la reemplaza y solo suma (o resta) la diferencia.
+  const valeSalida = min => 30 + Math.min(min, 120);
+  function registrarSalida(estado, min, fecha) {
+    const nivelAntes = xpNivel(estado.xp).nivel;
+    const previa = estado.salidas.find(x => x.fecha === fecha);
+    const xp = Math.max(-estado.xp, valeSalida(min) - (previa ? valeSalida(previa.min) : 0)) || 0; // «|| 0»: evita el -0
+    if (previa) previa.min = min; else estado.salidas.push({ fecha, min });
+    estado.xp += xp;
+    return { xp, logros: otorgar(estado, fecha), nivelAntes, nivelDespues: xpNivel(estado.xp).nivel };
+  }
+  function borrarSalida(estado, fecha) {
+    const previa = estado.salidas.find(x => x.fecha === fecha);
+    if (!previa) return { xp: 0 };
+    estado.salidas = estado.salidas.filter(x => x !== previa);
+    const xp = -Math.min(estado.xp, valeSalida(previa.min)) || 0;
+    estado.xp += xp;
+    return { xp };
   }
 
   // Frontera de confianza: respaldo pegado o almacenamiento dañado.
@@ -187,9 +370,16 @@ const Coach = (() => {
     const num = v => Number.isFinite(v) && v >= 0;
     const fecha = f => typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f);
     const obj = o => !!o && typeof o === 'object';
+    // Migra también aquí: si sin conexión estable se mezclan la página anterior y este archivo,
+    // la página vieja no llama a migrar y daría por perdido el avance.
+    migrar(s);
     return obj(s) && s.v === 1 && typeof s.nombre === 'string' && num(s.xp) && num(s.subidas) && obj(s.dolor) &&
+      obj(s.cuidado) && Object.values(s.cuidado).every(v => Number.isInteger(v) && v >= 0) &&
       obj(s.logros) && Object.values(s.logros).every(fecha) &&
       Array.isArray(s.sesiones) && s.sesiones.every(x => obj(x) && fecha(x.fecha)) &&
+      obj(s.equipo) && typeof s.equipo.bandas === 'boolean' && typeof s.equipo.mancuernas === 'boolean' && typeof s.bici === 'boolean' &&
+      Array.isArray(s.salidas) && s.salidas.every(x => obj(x) && fecha(x.fecha) && num(x.min)) &&
+      Array.isArray(s.fuera) && s.fuera.every(x => typeof x === 'string') &&
       Array.isArray(s.tests) && s.tests.every(t => obj(t) && fecha(t.fecha) && ['silla', 'pared', 'equilibrio'].every(k => t[k] === null || num(t[k]))) &&
       obj(s.movs) && MOVS.every(mv => {
         const m = s.movs[mv.id];
@@ -197,6 +387,6 @@ const Coach = (() => {
       });
   }
 
-  return { IMG_EXT, MOVS, CALENTAMIENTO, LOGROS, fechaLocal, frames, assets, nuevoEstado, nivelesIniciales, plan, aplicar, xpNivel, semana, testPendiente, registrarTest, terminarSesion, valido };
+  return { VERSION, IMG_EXT, MOVS, CALENTAMIENTO, TITULOS, LOGROS, proximoLogro, totales, dolorPausa, retomar, borrarSalida, fechaLocal, frames, assets, nuevoEstado, migrar, nivelesIniciales, plan, extrasDeHoy, recomendados, elegir, minutos, aplicar, xpNivel, semana, testPendiente, registrarTest, terminarSesion, registrarSalida, valido };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Coach; else self.Coach = Coach;

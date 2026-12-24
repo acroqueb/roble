@@ -39,9 +39,12 @@ input[type=text] { min-height: 64px; }
 textarea { min-height: 120px; font-size: 18px; }
 .check { display: flex; gap: 14px; align-items: flex-start; font-weight: 700; }
 .check input { width: 36px; height: 36px; flex: none; margin: 0; accent-color: #1B5E20; }
+.equipo .check { min-height: 64px; align-items: center; }
+.ejer span { font-weight: 400; }
+.ejer em { font-size: 18px; color: #444; }
 .barra-xp { height: 22px; background: #e4e0d4; border-radius: 11px; overflow: hidden; }
 .barra-xp div { height: 100%; background: #F9A825; }
-.circulos { display: flex; justify-content: center; gap: 18px; margin: 8px 0; }
+.circulos { display: flex; justify-content: center; gap: 12px; margin: 8px 0; }
 .circulos span { width: 56px; height: 56px; border-radius: 50%; border: 3px solid #1B5E20; display: flex; align-items: center; justify-content: center; font-weight: 800; }
 .circulos span.lleno { background: #1B5E20; color: #fff; }
 /* los dibujos son blancos sobre fondo transparente: la caja va oscura */
@@ -70,24 +73,33 @@ nav button[aria-current] { background: #1B5E20; color: #fff; }
 <body>
 <main id="app"></main>
 <nav id="nav" hidden><div></div></nav>
-<script src="./coach.js"></script>
+<script src="./coach.js?v=2"></script>
 <script>
 'use strict';
 const ATRIBUCION = 'Ilustraciones: Workout Guide (Bryl Lim), basadas en Everkinetic. Licencia CC BY-SA 4.0.';
 const DESCARGO = 'Roble es una guía general de ejercicio y no reemplaza la indicación de tu médico o kinesiólogo.';
 const ALERTA = 'Si sientes dolor en el pecho, mareo o te falta el aire de forma inusual: detente y pide ayuda.';
 const KEY = 'roble.v1';
+const VERSION = 2; // igual a Coach.VERSION y al ?v= de la etiqueta de arriba: se suben juntos cuando cambia lo que la página espera de coach.js
+// Falso si coach.js no cargó o es de otra versión (cachés a medio actualizar): ahí no se lee ni se escribe nada.
+const LISTO = typeof Coach !== 'undefined' && Coach.VERSION === VERSION;
 const $ = q => document.querySelector(q);
 const app = $('#app');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const hoy = () => Coach.fechaLocal();
 const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+const dmy = f => f.split('-').reverse().join('-'); // AAAA-MM-DD -> DD-MM-AAAA
 
 /* ---------- almacenamiento ---------- */
 // ponytail: los datos viven solo en este teléfono (respaldo manual); sincronizar si usa más de un equipo.
 let E = null;
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (Coach.valido(s)) E = s; } catch (_) { /* sin almacenamiento: queda en memoria */ }
+if (LISTO) try {
+  const crudo = localStorage.getItem(KEY);
+  try { const s = Coach.migrar(JSON.parse(crudo)); if (Coach.valido(s)) E = s; } catch (_) { /* texto dañado */ }
+  // ponytail: copia de rescate sin interfaz; se recupera a mano.
+  if (!E && crudo) localStorage.setItem('roble.danado', crudo);
+} catch (_) { /* sin almacenamiento: queda en memoria */ }
 const guardar = () => { try { localStorage.setItem(KEY, JSON.stringify(E)); } catch (_) { /* queda en memoria */ } };
 
 /* ---------- sonido, voz, pantalla encendida ---------- */
@@ -147,19 +159,22 @@ function cuenta(fin, alTic, alFin) {
 // para que nadie tenga que buscar la opción en el menú del navegador. En el resto solo cabe explicar el camino.
 let instalable = null, recienInstalada = false;
 const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let sinAyuda = false;
+try { sinAyuda = !!localStorage.getItem('roble.sinAyuda'); } catch (_) {}
 function pintarInstalar() {
-  const el = document.getElementById('instalar');
-  if (!el) return;
-  if (instalada()) el.innerHTML = '';
-  else if (recienInstalada) el.innerHTML = '<div class="card">✅ Roble quedó instalada. Ábrela desde su ícono verde, junto a tus otras aplicaciones.</div>';
-  else if (instalable) {
-    el.innerHTML = '<div class="card centro"><p>Deja Roble en tu teléfono, junto a tus otras aplicaciones.</p><button type="button" id="btn-instalar">📲 Instalar Roble</button></div>';
+  const boton = document.getElementById('instalar'), ayuda = document.getElementById('ayuda-instalar');
+  if (boton) {
+    boton.innerHTML = instalada() ? ''
+      : recienInstalada ? '<div class="card">✅ Roble quedó instalada. Ábrela desde su ícono verde, junto a tus otras aplicaciones.</div>'
+      : instalable ? '<div class="card centro"><p>Deja Roble en tu teléfono, junto a tus otras aplicaciones.</p><button type="button" id="btn-instalar">📲 Instalar Roble</button></div>' : '';
     on('btn-instalar', async () => { const ev = instalable; instalable = null; try { await ev.prompt(); } catch (_) {} pintarInstalar(); });
-  } else {
+  }
+  if (ayuda) {
     // En iPhone la app instalada guarda sus datos aparte de Safari: conviene instalar antes de registrarse.
-    el.innerHTML = `<div class="card"><strong>Para instalarla en el teléfono</strong><br>${/iPhone|iPad|iPod/.test(navigator.userAgent)
+    ayuda.innerHTML = instalada() || recienInstalada || instalable || sinAyuda ? '' : `<div class="card"><strong>Para instalarla en el teléfono</strong><br>${/iPhone|iPad|iPod/.test(navigator.userAgent)
       ? 'Abre esta página en Safari, toca el botón Compartir y elige «Agregar a inicio». Hazlo antes de empezar, para que tu avance quede guardado en la app.'
-      : 'Abre esta página en Chrome (no dentro de WhatsApp ni en una pestaña de incógnito), toca los tres puntos ⋮ y elige «Agregar a la pantalla principal» o «Instalar app».'}</div>`;
+      : 'Abre esta página en Chrome (no dentro de WhatsApp ni en una pestaña de incógnito), toca los tres puntos ⋮ y elige «Agregar a la pantalla principal» o «Instalar app».'}<button type="button" class="link" id="ocultar">Ocultar</button></div>`;
+    on('ocultar', () => { sinAyuda = true; try { localStorage.setItem('roble.sinAyuda', '1'); } catch (_) {} pintarInstalar(); });
   }
 }
 addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); instalable = ev; pintarInstalar(); });
@@ -168,6 +183,7 @@ addEventListener('appinstalled', () => { instalable = null; recienInstalada = tr
 function pintar(html, tab) {
   parar();
   clearInterval(anim);
+  document.querySelectorAll('.confeti').forEach(c => c.remove());
   pantalla = tab || '';
   app.innerHTML = html;
   pintarInstalar();
@@ -186,16 +202,17 @@ const caja = frames => frames ? `<div class="imagen"><img data-frames="${frames.
 function animar() {
   const imgs = [...document.querySelectorAll('img[data-frames]')].map(el => ({ el, f: el.dataset.frames.split(' ') }));
   imgs.forEach(x => x.f.forEach(src => { new Image().src = src; }));
-  if (quieto() || !imgs.length) return;
+  const conCuadros = imgs.filter(x => x.f.length > 1); // los dibujos fijos no rotan
+  if (quieto() || !conCuadros.length) return;
   let k = 0;
-  anim = setInterval(() => { k++; imgs.forEach(x => { x.el.src = x.f[k % x.f.length]; }); }, 900);
+  anim = setInterval(() => { k++; conCuadros.forEach(x => { x.el.src = x.f[k % x.f.length]; }); }, 900);
 }
 
 /* ---------- bienvenida y evaluación ---------- */
 function bienvenida() {
   pintar(`<div class="centro"><div class="emoji">🌳</div><h1>Roble</h1><p class="grande">Tu entrenador de fuerza</p></div>
     <div class="card"><label for="nombre">¿Cómo te llamas?</label><input type="text" id="nombre" maxlength="30" autocomplete="given-name"></div>
-    <button type="button" id="ok" disabled>Comenzar</button><div id="instalar"></div>`);
+    <button type="button" id="ok" disabled>Comenzar</button><div id="instalar"></div><div id="ayuda-instalar"></div>`);
   const i = $('#nombre');
   i.oninput = () => { $('#ok').disabled = !i.value.trim(); };
   i.onkeydown = ev => { if (ev.key === 'Enter') $('#ok').click(); };
@@ -210,12 +227,26 @@ function seguridad(nombre) {
     <div class="card"><label class="check"><input type="checkbox" id="leido"><span>Leí esto y, si algo de la lista me aplica, ya lo conversé con mi médico.</span></label></div>
     <button type="button" id="ok" disabled>Continuar</button>`);
   $('#leido').onchange = ev => { $('#ok').disabled = !ev.target.checked; };
-  on('ok', () => evaluar(t => {
-    E = Coach.nuevoEstado(nombre, hoy());
-    Coach.registrarTest(E, t, hoy());
-    guardar();
-    puntoDePartida();
-  }));
+  on('ok', () => equipamiento(nombre));
+}
+const EQUIPO = [['bandas', 'Tengo bandas elásticas'], ['mancuernas', 'Tengo mancuernas'], ['bici', 'Ando en bicicleta, o quiero volver a andar']];
+const tengo = k => k === 'bici' ? E.bici : E.equipo[k];
+const guardarEquipo = (k, v) => { if (k === 'bici') E.bici = v; else E.equipo[k] = v; };
+const casillas = marcada => `<div class="equipo">${EQUIPO.map(([k, t]) => `<label class="check"><input type="checkbox" id="eq-${k}"${marcada(k) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+function equipamiento(nombre) {
+  pintar(`<h1>Tu entrenamiento, a tu medida</h1><p>Marca lo que tengas. Con una silla firme y una pared ya puedes empezar; lo demás suma ejercicios.</p>
+    <div class="card">${casillas(() => false)}</div><p class="suave">Lo puedes cambiar cuando quieras en Progreso.</p>
+    <button type="button" id="ok">Continuar</button>`);
+  on('ok', () => {
+    const tiene = k => $('#eq-' + k).checked;
+    const equipo = { bandas: tiene('bandas'), mancuernas: tiene('mancuernas') }, bici = tiene('bici');
+    evaluar(t => {
+      E = Object.assign(Coach.nuevoEstado(nombre, hoy()), { equipo, bici });
+      const r = Coach.registrarTest(E, t, hoy());
+      guardar();
+      puntoDePartida(r);
+    });
+  });
 }
 
 function evaluar(alTerminar, salir) {
@@ -266,38 +297,46 @@ function evaluar(alTerminar, salir) {
   silla();
 }
 
-// 3-2-1 y luego cuenta regresiva con aviso al final.
-function cronometrar(el, seg, alFin, titulo = 'Segundos') {
+// «Prepárate» y luego cuenta regresiva, con aviso al partir y al terminar: no está mirando la pantalla.
+function cronometrar(el, seg, alFin, titulo = 'Segundos', prep = 3) {
   const fase = (dur, rotulo, seguir) => {
     el.innerHTML = `<p class="grande">${rotulo}</p><div class="enorme" id="seg" role="timer"></div>`;
     const fin = Date.now() + dur * 1000;
     cuenta(() => fin, s => { $('#seg').textContent = s; }, seguir);
   };
-  fase(3, 'Prepárate', () => fase(seg, titulo, () => { bip(); vibrar(); alFin(); }));
+  const aviso = () => { bip(); vibrar(); };
+  fase(prep, 'Prepárate', () => { aviso(); fase(seg, titulo, () => { aviso(); alFin(); }); });
 }
 
-function puntoDePartida() {
+function puntoDePartida(r) {
   pintar(`<h1>Tu punto de partida</h1><div class="card">${Coach.plan(E).map(p => `<p><strong>${p.titulo}:</strong> ${p.nombre}</p>`).join('')}</div>
-    <p class="centro grande">⭐ +100 XP</p><button type="button" id="ok">Ir al inicio</button>`);
+    <p class="centro grande">⭐ +${r.xp} puntos</p>${fichasLogro(r.logros)}<p class="centro">Con cada sesión ganas puntos y tu árbol crece: de Semilla a Roble.</p>
+    <button type="button" id="ok">Ir al inicio</button>`);
   on('ok', inicio);
 }
 
-const PRUEBAS = [['silla', 'Pararse de la silla (30 s)', 'veces'], ['pared', 'Flexiones en la pared', 'flexiones'], ['equilibrio', 'Equilibrio en un pie', 'segundos']];
-function comparar(a, b) {
+const PRUEBAS = [['silla', 'Pararse de la silla (30 s)', 'veces', 'Más fuerza en las piernas: escaleras y cuestas más fáciles.'],
+  ['pared', 'Flexiones en la pared', 'flexiones', 'Más fuerza en brazos y pecho.'],
+  ['equilibrio', 'Equilibrio en un pie', 'segundos', 'Más estabilidad: menos riesgo de caídas.']];
+const mejoro = (a, b, k) => a[k] !== null && b[k] !== null && b[k] > a[k];
+// frases: bajo cada prueba que mejoró, para qué le sirve.
+function comparar(a, b, frases) {
   const v = x => x === null ? 'sin medir' : x;
-  return PRUEBAS.map(([k, titulo, u]) => {
+  return PRUEBAS.map(([k, titulo, u, frase]) => {
     if (a === b) return `<p><strong>${titulo}</strong><br>${v(b[k])}${b[k] === null ? '' : ' ' + u}</p>`; // una sola evaluación: nada que comparar
     const d = a[k] === null || b[k] === null ? null : b[k] - a[k];
-    return `<p><strong>${titulo}</strong><br>Al inicio: ${v(a[k])} → Ahora: ${v(b[k])}${b[k] === null ? '' : ' ' + u}${d === null ? '' : ` <strong>(${d > 0 ? '+' : ''}${d})</strong>`}</p>`;
+    return `<p><strong>${titulo}</strong><br>Al inicio: ${v(a[k])} → Ahora: ${v(b[k])}${b[k] === null ? '' : ' ' + u}${d === null ? '' : ` <strong>(${d > 0 ? '+' : ''}${d})</strong>`}${frases && mejoro(a, b, k) ? `<br><span class="suave">${frase}</span>` : ''}</p>`;
   }).join('');
 }
 function reevaluar(volver) {
   evaluar(t => {
     const r = Coach.registrarTest(E, t, hoy());
     guardar();
-    pintar(`<h1>Tu avance</h1><div class="card">${comparar(E.tests[0], E.tests[E.tests.length - 1])}</div>
-      <p class="centro grande">⭐ +${r.xp} XP</p>${fichasLogro(r.logros)}<button type="button" id="ok">Volver al inicio</button>`);
+    const a = E.tests[0], b = E.tests[E.tests.length - 1], algo = PRUEBAS.some(([k]) => mejoro(a, b, k));
+    pintar(`<h1>${algo ? '🎉 ¡Mejoraste!' : 'Tu avance'}</h1><div class="card">${comparar(a, b, true)}</div>
+      <p class="centro grande">⭐ +${r.xp} puntos</p>${fichasLogro(r.logros)}<button type="button" id="ok">Volver al inicio</button>`);
     on('ok', inicio);
+    if (algo && !quieto()) confeti();
   }, volver);
 }
 
@@ -306,42 +345,132 @@ function tarjetaNivel() {
   const x = Coach.xpNivel(E.xp);
   return `<div class="card centro"><div class="emoji">${x.emoji}</div><h2>${x.titulo}</h2><p>Nivel ${x.nivel}</p>
     <div class="barra-xp" role="progressbar" aria-label="Experiencia" aria-valuemin="0" aria-valuemax="${x.siguiente}" aria-valuenow="${E.xp}"><div style="width:${100 * E.xp / x.siguiente}%"></div></div>
-    <p class="suave">${E.xp} / ${x.siguiente} XP</p></div>`;
+    <p class="suave">${E.xp} puntos · te faltan ${x.siguiente - E.xp} para ${x.proximo ? `ser ${x.proximo.titulo} ${x.proximo.emoji}` : `el nivel ${x.nivel + 1}`}</p></div>`;
 }
 function tarjetaSemana() {
   const s = Coach.semana(E, hoy());
-  return `<div class="card centro"><h2>Esta semana</h2><div class="circulos" aria-hidden="true">${[1, 2, 3].map(i => `<span class="${i <= s.hechas ? 'lleno' : ''}">${i <= s.hechas ? '✓' : ''}</span>`).join('')}</div>
-    <p>${s.hechas} de ${s.meta} sesiones</p>${s.racha ? `<p class="grande">🔥 Racha: ${plural(s.racha, 'semana', 'semanas')}</p>` : ''}</div>`;
+  const circulo = (lleno, texto) => `<span class="${lleno ? 'lleno' : ''}">${texto}</span>`;
+  return `<div class="card centro"><h2>Esta semana</h2><div class="circulos" aria-hidden="true">${[1, 2, 3].map(i => circulo(i <= s.hechas, i <= s.hechas ? '✓' : '')).join('')}${E.bici ? circulo(s.salidas, '🚵') : ''}</div>
+    <p>${s.hechas > s.meta ? `${s.hechas} sesiones: ¡más que la meta!` : `${s.hechas} de ${s.meta} sesiones`}${E.bici ? ` · ${plural(s.salidas, 'salida', 'salidas')} en bici` : ''}</p>
+    ${s.racha ? `<p class="grande">🔥 ${plural(s.racha, 'semana seguida', 'semanas seguidas')} entrenando</p>`
+      : s.mejor ? `<p class="suave">Tu récord: ${plural(s.mejor, 'semana seguida', 'semanas seguidas')}. Esta semana empieza una nueva.</p>` : ''}
+    <p class="suave">Una semana cuenta con 2 sesiones o más.</p></div>`;
 }
-function inicio() {
+function tarjetaProximo() {
+  const p = Coach.proximoLogro(E, hoy());
+  return p ? `<div class="card">🎯 Próximo logro: <strong>${p.emoji} ${p.titulo}</strong><br>${p.desc}${p.meta > 1 ? `<br>Llevas ${p.llevas} de ${p.meta}` : ''}</div>` : '';
+}
+const hace = dias => { const d = new Date(); d.setDate(d.getDate() - dias); return Coach.fechaLocal(d); };
+const DURACIONES = [[30, 'Media hora'], [60, '1 hora'], [90, '1 hora y media'], [120, '2 horas o más']];
+function tarjetaBici() {
+  if (!E.bici) return '';
+  const h = hoy(), deHoy = E.salidas.find(x => x.fecha === h), s = Coach.semana(E, h);
+  const dur = deHoy && (DURACIONES.find(([m]) => m === deHoy.min) || [0, `${deHoy.min} minutos`])[1].toLowerCase();
+  const n = E.salidas.length, min = E.salidas.reduce((t, x) => t + x.min, 0), horas = Math.round(min / 60);
+  const total = n ? `<p>En total: ${plural(n, 'salida', 'salidas')}${min < 60 ? '' : horas === 1 ? ', 1 hora pedaleando' : `, unas ${horas} horas pedaleando`}</p>` : '';
+  return `<div class="card centro"><h2>🚵 Bicicleta</h2>${total}${deHoy
+    ? `<p>✅ Hoy saliste en bici: ${dur}</p><button type="button" class="link" id="salida">Cambiar</button>`
+    : `<p>${s.salidas ? `Esta semana: ${plural(s.salidas, 'salida', 'salidas')} en bici` : 'Esta semana todavía no anotas salidas'}</p>
+      ${s.hechas >= 2 && !E.salidas.some(x => x.fecha >= hace(6)) ? `<p>Ya llevas ${s.hechas} sesiones esta semana: buen momento para una vuelta corta.</p>` : ''}
+      <button type="button" class="sec" id="salida">Anotar una salida</button>`}</div>`;
+}
+function anotarSalida() {
+  let dias = 0;
+  pintar(`<h1>🚵 Anota tu salida</h1><p class="grande">¿Cuándo fue?</p>
+    <div class="fila"><button type="button" data-dias="0" aria-pressed="true">Hoy</button><button type="button" class="sec" data-dias="1" aria-pressed="false">Ayer</button></div>
+    <p class="grande">¿Cuánto pedaleaste?</p>${DURACIONES.map(([m, t]) => `<button type="button" class="opcion" data-min="${m}">${t}</button>`).join('')}
+    <div class="card">⛑️ Casco siempre. Si llevas tiempo sin andar, parte por rutas planas y cortas.</div>
+    <button type="button" class="link" id="borrar">Borrar esta salida</button>
+    <button type="button" class="link" id="volver">Volver al inicio</button>`);
+  const pintarBorrar = () => { $('#borrar').hidden = !E.salidas.some(x => x.fecha === hace(dias)); };
+  pintarBorrar();
+  on('borrar', () => {
+    if (!confirm('¿Borrar esta salida?')) return;
+    Coach.borrarSalida(E, hace(dias));
+    guardar();
+    inicio();
+  });
+  const cuando = document.querySelectorAll('[data-dias]');
+  cuando.forEach(b => b.onclick = () => {
+    dias = +b.dataset.dias;
+    cuando.forEach(o => { o.classList.toggle('sec', o !== b); o.setAttribute('aria-pressed', o === b); });
+    pintarBorrar();
+  });
+  document.querySelectorAll('[data-min]').forEach(b => b.onclick = () => {
+    const r = Coach.registrarSalida(E, +b.dataset.min, hace(dias));
+    guardar();
+    const x = Coach.xpNivel(E.xp);
+    pintar(`<div class="centro"><h1>¡Buena salida!</h1><p class="grande">${r.xp > 0 ? `⭐ +${r.xp} puntos` : 'Salida actualizada'}</p><p>Las piernas que entrenas aquí son las que te llevan cuesta arriba.</p>
+      ${r.nivelDespues > r.nivelAntes ? `<p class="grande">🎉 ¡Subiste a nivel ${x.nivel}: ${x.titulo}!</p>` : ''}</div>
+      ${fichasLogro(r.logros)}${tarjetaNivel()}<button type="button" id="ok">Volver al inicio</button>`);
+    on('ok', inicio);
+  });
+  on('volver', inicio);
+}
+// aviso: texto que se muestra una sola vez (como manejador de clic recibe un evento, que se ignora).
+function inicio(aviso) {
   const h = hoy();
-  const entreno = E.sesiones.some(s => s.fecha === h);
-  const ayer = new Date();
-  ayer.setDate(ayer.getDate() - 1);
-  pintar(`<h1>Hola, ${esc(E.nombre)}</h1><div id="instalar"></div>${tarjetaNivel()}
+  const entreno = E.sesiones.some(s => s.fecha === h), ayer = E.sesiones.some(s => s.fecha === hace(1));
+  const ultima = E.sesiones.map(s => s.fecha).sort().pop();
+  const vuelta = Coach.retomar(E, h); // tras 14 días la sesión parte más suave: se aplica al abrir, así Inicio y Progreso ya lo muestran
+  if (vuelta) guardar();
+  const rec = Coach.recomendados(E);
+  pintar(`<h1>Hola, ${esc(E.nombre)}</h1><div id="instalar"></div>
+    ${typeof aviso === 'string' ? `<div class="card">${aviso}</div>` : ''}
+    ${E.novedades ? '<div class="card centro"><h2>🆕 Roble tiene novedades</h2><button type="button" class="sec" id="ver-novedades">Ver novedades</button></div>' : ''}
+    ${tarjetaNivel()}
+    ${ultima && ultima <= hace(7) ? `<div class="card">👋 ¡Qué bueno verte de vuelta! Tu avance sigue aquí. Retomar es lo que cuenta.${vuelta ? ' Hoy tu entrenador parte más suave.' : ''}</div>` : ''}
+    ${Coach.testPendiente(E, h) ? '<div class="card"><h2>🎯 Toca medir tu progreso (5 minutos)</h2><button type="button" class="sec" id="medir">Medir ahora</button></div>' : ''}
     ${entreno ? '<div class="card">✅ Hoy ya entrenaste. Descansar también te hace más fuerte.</div>'
-      : E.sesiones.some(s => s.fecha === Coach.fechaLocal(ayer)) ? '<div class="card">Ayer entrenaste: lo ideal es dejar un día de descanso.</div>' : ''}
-    <button type="button" id="empezar"${entreno ? ' class="sec"' : ''}>${entreno ? 'Entrenar de nuevo' : '💪 Empezar sesión'}</button>
-    ${tarjetaSemana()}
-    ${Coach.testPendiente(E, h) ? '<div class="card"><h2>🎯 Toca medir tu progreso (5 minutos)</h2><button type="button" class="sec" id="medir">Medir ahora</button></div>' : ''}`, 'inicio');
-  on('empezar', empezar);
+      : ayer ? `<div class="card">Ayer entrenaste: hoy tus músculos descansan. Buen día para ${E.bici ? 'una vuelta suave en bici o una caminata' : 'una caminata'}.</div>` : ''}
+    <button type="button" id="empezar"${entreno || ayer ? ' class="sec"' : ''}>${entreno ? 'Entrenar de nuevo' : '💪 Empezar sesión'}</button>
+    ${rec.length ? `<p class="suave centro">${plural(rec.length, 'ejercicio', 'ejercicios')} · unos ${Coach.minutos(E, rec)} minutos</p>` : ''}
+    ${tarjetaSemana()}${tarjetaProximo()}${tarjetaBici()}<div id="ayuda-instalar"></div>`, 'inicio');
+  on('empezar', hoyToca);
+  on('salida', anotarSalida);
   on('medir', () => reevaluar(inicio));
+  on('ver-novedades', novedades);
+}
+function novedades() {
+  pintar(`<h1>🆕 Novedades</h1>
+    <div class="card"><ul><li>Ahora eliges qué ejercicios hacer en cada sesión</li><li>Hay ejercicios nuevos con mancuernas</li><li>Si andas en bicicleta: ejercicios para ciclistas y un registro de tus salidas</li></ul></div>
+    <p class="grande">Cuéntale a tu entrenador qué tienes:</p><div class="card">${casillas(tengo)}</div>
+    <button type="button" id="ok">Guardar</button>`);
+  on('ok', () => {
+    EQUIPO.forEach(([k]) => guardarEquipo(k, $('#eq-' + k).checked));
+    delete E.novedades;
+    guardar();
+    inicio();
+  });
 }
 function progreso() {
   const ultimo = E.tests[E.tests.length - 1];
+  const t = Coach.totales(E), mejor = Coach.semana(E, hoy()).mejor;
+  const historia = [plural(t.sesiones, 'sesión', 'sesiones'), plural(t.series, 'serie', 'series'),
+    ...(E.bici ? [plural(E.salidas.length, 'salida', 'salidas') + ' en bici'] : []),
+    ...(mejor ? ['récord: ' + plural(mejor, 'semana seguida', 'semanas seguidas')] : [])].join(' · ');
   const credito = ATRIBUCION.replace('CC BY-SA 4.0', '<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener">$&</a>');
   pintar(`<h1>Progreso</h1>
-    <div class="card"><h2>Evaluaciones</h2>${ultimo ? comparar(E.tests[0], ultimo) + `<p class="suave">Última: ${ultimo.fecha.split('-').reverse().join('-')}</p>` : ''}
+    <div class="card"><h2>Evaluaciones</h2>${ultimo ? comparar(E.tests[0], ultimo) + `<p class="suave">Última: ${dmy(ultimo.fecha)}</p>` : ''}
       <button type="button" class="sec" id="medir">Repetir evaluación</button></div>
-    <div class="card"><h2>Tus ejercicios</h2>${Coach.plan(E).map(p => `<p><strong>${p.titulo}</strong> · Nivel ${p.lvl + 1} de ${p.totalNiveles}<br>${p.nombre}<br>${p.sets} × ${p.objetivo}${p.unidad === 'seg' ? ' s' : ''}${p.porLado ? ' por lado' : ''}</p>`).join('')}</div>
-    <div class="card"><p>Sesiones totales: <strong>${E.sesiones.length}</strong></p>
-      <label class="check"><input type="checkbox" id="voz"${E.voz ? ' checked' : ''}><span>Voz del entrenador</span></label></div>
-    <div class="card"><h2>Respaldo</h2><button type="button" class="sec" id="respaldar">Guardar respaldo</button><p id="aviso" role="status"></p>
+    <div class="card"><h2>Tu próxima sesión</h2><p class="suave">Se ajusta sola según cómo te va.</p>${Coach.plan(E).map(p => `<p><strong>${p.titulo}</strong> · Etapa ${p.lvl + 1} de ${p.totalNiveles}<br>${p.nombre}<br>${dosis(p)}${p.pausa ? '<br>⏸️ En pausa por dolor' : ''}</p>`).join('')}</div>
+    <div class="card"><h2>Tu historia</h2><p>${E.creado ? `Desde el ${esc(dmy(String(E.creado)))}: ` : ''}${historia}</p></div>
+    <div class="card"><label class="check"><input type="checkbox" id="voz"${E.voz ? ' checked' : ''}><span>Voz del entrenador</span></label></div>
+    <div class="card" id="equipo"><h2>Mi equipo</h2>${casillas(tengo)}</div>
+    <div class="card"><h2>Respaldo</h2><p class="suave">Un respaldo es una copia de tu avance. Guárdala (por ejemplo, enviándotela por WhatsApp) por si cambias de teléfono.</p><button type="button" class="sec" id="respaldar">Guardar respaldo</button><p id="aviso" role="status"></p>
       <label for="pegado">Pega aquí un respaldo</label><textarea id="pegado"></textarea>
       <button type="button" class="sec" id="restaurar">Restaurar respaldo</button></div>
     <p class="suave">${DESCARGO}</p><p class="suave">${credito}</p>`, 'progreso');
   on('medir', () => reevaluar(progreso));
   $('#voz').onchange = ev => { E.voz = ev.target.checked; guardar(); };
+  EQUIPO.forEach(([k]) => { $('#eq-' + k).onchange = ev => {
+    guardarEquipo(k, ev.target.checked);
+    guardar();
+    // la lista de arriba cambia de largo: la tarjeta tocada se queda donde estaba
+    const antes = $('#equipo').getBoundingClientRect().top;
+    progreso();
+    window.scrollBy(0, $('#equipo').getBoundingClientRect().top - antes);
+  }; });
   on('respaldar', async () => {
     const text = JSON.stringify(E);
     const aviso = m => { $('#aviso').textContent = m; };
@@ -359,7 +488,7 @@ function progreso() {
   });
   on('restaurar', () => {
     let s = null;
-    try { s = JSON.parse($('#pegado').value); } catch (_) {}
+    try { s = Coach.migrar(JSON.parse($('#pegado').value)); } catch (_) {}
     if (!Coach.valido(s)) { $('#aviso').textContent = 'Ese texto no es un respaldo de Roble. No se cambió nada.'; return; }
     if (!confirm(`¿Reemplazar tus datos actuales por el respaldo de ${s.nombre}?`)) return;
     delete s.enCurso;
@@ -372,16 +501,48 @@ function fichasLogro(ids) {
   return Coach.LOGROS.filter(l => ids.includes(l.id)).map(l => `<div class="card centro"><div class="emoji">${l.emoji}</div><h2>Nuevo logro: ${l.titulo}</h2><p>${l.desc}</p></div>`).join('');
 }
 function logros() {
-  pintar(`<h1>Logros</h1><div class="logros">${Coach.LOGROS.map(l => {
+  const aqui = Math.min(Coach.xpNivel(E.xp).nivel, Coach.TITULOS.length) - 1;
+  const camino = Coach.TITULOS.map(([titulo, emoji], i) => i === aqui
+    ? `<p><strong>${emoji} ${titulo} ✓ ← estás aquí</strong></p>` : `<p>${emoji} ${titulo}${i < aqui ? ' ✓' : ''}</p>`).join('');
+  pintar(`<h1>Logros</h1><div class="card"><h2>Tu camino: de semilla a roble</h2>${camino}</div>
+    <div class="logros">${Coach.LOGROS.filter(l => !l.si || l.si(E) || E.logros[l.id]).map(l => {
     const f = E.logros[l.id];
-    return `<div class="card${f ? '' : ' falta'}"><div class="emoji">${l.emoji}</div><strong>${l.titulo}</strong><br>${f ? f.split('-').reverse().join('-') : l.desc}</div>`;
+    const [van, meta] = l.prog ? l.prog(E, hoy()) : [0, 0];
+    const llevas = !f && meta > 1 ? `<br>Llevas ${van} de ${meta}` : '';
+    return `<div class="card${f ? '' : ' falta'}"><div class="emoji">${l.emoji}</div><strong>${l.titulo}</strong><br>${f ? dmy(f) : l.desc}${llevas}</div>`;
   }).join('')}</div>`, 'logros');
 }
 
 /* ---------- sesión ---------- */
-// E.enCurso = { fecha, i (-1 = calentamiento), hechas, res, fase, fin }
-function empezar() {
-  E.enCurso = { fecha: hoy(), i: -1, hechas: 0, res: [], fase: 'calent', fin: 0 };
+// E.enCurso = { fecha, ids (ejercicios de esta sesión), i (-1 = calentamiento), hechas, res, fase, fin }
+const dosis = p => `${plural(p.sets, 'serie', 'series')} de ${p.unidad === 'seg' ? plural(p.objetivo, 'segundo', 'segundos') : plural(p.objetivo, 'repetición', 'repeticiones')}${p.porLado ? ' por lado' : ''}`;
+const actual = () => Coach.plan(E).find(p => p.id === E.enCurso.ids[E.enCurso.i]);
+function hoyToca() {
+  const vuelta = Coach.retomar(E, hoy());
+  guardar();
+  const rec = Coach.recomendados(E), extras = Coach.extrasDeHoy(E);
+  const etiqueta = p => p.pausa ? ' <em>en pausa por dolor</em>' : p.extra && !extras.includes(p.id) ? ' <em>opcional hoy</em>' : '';
+  pintar(`<h1>Tu sesión de hoy</h1>
+    ${vuelta ? `<div class="card">👋 Pasaron ${vuelta.dias} días desde tu última sesión. Hoy partimos más suave y volvemos a subir de a poco.</div>` : ''}
+    ${E.sesiones.length ? '' : '<div class="card">ℹ️ «2 series de 8 repeticiones» quiere decir: haces 8 repeticiones seguidas, descansas un minuto y haces otras 8.</div>'}
+    <p>Esto recomienda tu entrenador para hoy. Puedes quitar o sumar ejercicios.</p>
+    ${Coach.plan(E).map(p => `<label class="card check ejer"><input type="checkbox" value="${p.id}"${rec.includes(p.id) ? ' checked' : ''}><span><strong>${p.titulo}</strong>${etiqueta(p)}<br>${p.nombre}<br>${dosis(p)}</span></label>`).join('')}
+    <div class="accion"><button type="button" id="ok"></button><p class="suave" id="nota"></p></div><button type="button" class="link" id="volver">Volver al inicio</button>`);
+  const casilla = [...document.querySelectorAll('.ejer input')];
+  const marcados = () => casilla.filter(x => x.checked).map(x => x.value);
+  const rotulo = () => {
+    const ids = marcados();
+    $('#ok').disabled = !ids.length;
+    $('#ok').textContent = ids.length ? `Empezar · unos ${Coach.minutos(E, ids)} min` : 'Marca al menos un ejercicio';
+    $('#nota').textContent = ids.length && ids.length < 3 ? 'Con menos de 3 ejercicios suma puntos, pero no cuenta para tu semana.' : '';
+  };
+  casilla.forEach(x => { x.onchange = rotulo; });
+  rotulo();
+  on('ok', () => empezar(Coach.elegir(E, marcados())));
+  on('volver', inicio);
+}
+function empezar(ids) {
+  E.enCurso = { fecha: hoy(), ids, i: -1, hechas: 0, res: [], fase: 'calent', fin: 0 };
   guardar();
   seguirSesion();
 }
@@ -413,15 +574,16 @@ function calentamiento() {
   on('volver', () => { salirSesion(); inicio(); });
 }
 function ejercicio(prefijo) {
-  const s = E.enCurso, p = Coach.plan(E)[s.i];
+  const s = E.enCurso, p = actual();
   const unidad = p.unidad === 'seg' ? 'segundos' : 'repeticiones';
   const lado = p.porLado ? ' por lado' : '';
-  pintar(`<div class="fila"><p class="suave">Ejercicio ${s.i + 1} de 7 · ${p.titulo}</p><button type="button" class="sec voz" id="voz"></button></div>
-    <h1>${p.nombre}</h1><p class="suave">Nivel ${p.lvl + 1} de ${p.totalNiveles}</p>${caja(p.img)}
-    <div class="card"><ul>${p.claves.map(c => `<li>${c}</li>`).join('')}</ul></div>
+  pintar(`<div class="fila"><p class="suave">Ejercicio ${s.i + 1} de ${s.ids.length} · ${p.titulo}</p><button type="button" class="sec voz" id="voz"></button></div>
+    <h1>${p.nombre}</h1><p class="suave">Etapa ${p.lvl + 1} de ${p.totalNiveles}</p>
+    ${p.cuidado ? '<div class="card">⚠️ La última vez este ejercicio te dolió. Hazlo con cuidado y, si vuelve a doler, detente.</div>' : ''}${caja(p.img)}
+    <div class="card"><ul>${p.claves.map(c => `<li>${c}</li>`).join('')}</ul></div>${p.bici ? `<p>🚵 Para la bici: ${p.bici}</p>` : ''}
     <div class="accion"><p>Serie ${s.hechas + 1} de ${p.sets}</p><p class="grande">${p.objetivo} ${unidad}${lado}</p>
       <div id="cuerpo"><button type="button" id="ok">${p.unidad === 'seg' ? '▶ Empezar' : '✔ Serie lista'}</button></div></div>
-    <button type="button" class="link" id="saltar">Saltar este ejercicio</button><button type="button" class="link" id="terminar">Terminar por hoy</button>`);
+    <button type="button" class="link" id="saltar">Saltar este ejercicio</button><button type="button" class="link" id="duele">⚠️ Siento dolor</button><button type="button" class="link" id="terminar">Terminar por hoy</button>`);
   animar();
   const rotuloVoz = () => {
     $('#voz').textContent = E.voz ? '🔊' : '🔇';
@@ -442,62 +604,85 @@ function ejercicio(prefijo) {
     cronometrar(el, p.objetivo, !p.porLado ? lista : () => {
       el.innerHTML = '<p class="grande">Cambia de lado</p><div class="enorme" id="seg"></div>';
       const fin = Date.now() + 5000;
-      cuenta(() => fin, n => { $('#seg').textContent = n; }, () => cronometrar(el, p.objetivo, lista, 'Segundo lado'));
-    }, p.porLado ? 'Primer lado' : 'Segundos');
+      cuenta(() => fin, n => { $('#seg').textContent = n; }, () => cronometrar(el, p.objetivo, lista, 'Segundo lado', p.prep));
+    }, p.porLado ? 'Primer lado' : 'Segundos', p.prep);
   });
   on('saltar', () => registrar(null));
+  on('duele', () => paso({ fase: 'dolor' }));
   on('terminar', () => registrar(null, true));
   decir(`${prefijo}${p.nombre}. ${p.sets} series de ${p.objetivo} ${unidad}${lado}.`);
 }
 function descanso() {
-  const s = E.enCurso, p = Coach.plan(E)[s.i];
+  const s = E.enCurso, p = actual();
   pintar(`<div class="centro"><h1>Descansa</h1><div class="enorme" id="seg" role="timer"></div><p>Respira tranquilo. Sigue la serie ${s.hechas + 1} de ${p.sets}.</p></div>
-    <button type="button" id="ok">Saltar descanso</button><button type="button" class="sec" id="mas">+30 s</button>`);
+    <button type="button" id="ok">Saltar descanso</button><button type="button" class="sec" id="mas">+30 s</button><button type="button" class="link" id="terminar">Terminar por hoy</button>`);
   const seguir = () => paso({ fase: 'ejercicio' }, 'Vamos con la siguiente serie. ');
   on('ok', seguir);
+  on('terminar', () => registrar(null, true));
   on('mas', () => { s.fin = Math.max(s.fin, Date.now()) + 30000; guardar(); });
   cuenta(() => s.fin, n => { $('#seg').textContent = n; }, () => { bip(); vibrar(); seguir(); });
 }
 function comoEstuvo() {
-  const p = Coach.plan(E)[E.enCurso.i];
+  const p = actual();
   pintar(`<p class="suave">${p.titulo}: ${p.nombre}</p><h1>¿Cómo estuvo?</h1>
     ${[['facil', '😀 Fácil: me sobraba mucho'], ['bien', '🙂 Bien: exigente pero cómodo'], ['dificil', '😤 Difícil: llegué justo'], ['nopude', '😓 No pude terminar'], ['dolor', '⚠️ Sentí dolor, no solo cansancio']]
       .map(([id, t]) => `<button type="button" class="opcion${id === 'dolor' ? ' peligro' : ''}" data-r="${id}">${t}</button>`).join('')}`);
   document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => b.dataset.r === 'dolor' ? paso({ fase: 'dolor' }) : registrar(b.dataset.r));
 }
 function avisoDolor() {
-  pintar(`<h1>⚠️ Cuida esa articulación</h1><div class="card"><p>El dolor en una articulación no es normal. La próxima vez este ejercicio será más suave. Si se repite, consulta a tu médico o kinesiólogo.</p></div>
-    <button type="button" id="ok">Entendido, continuar</button>`);
+  const p = actual(), ultimo = E.enCurso.i + 1 >= E.enCurso.ids.length;
+  const pausa = Coach.dolorPausa(E, p.id);
+  const texto = !pausa ? 'El dolor en una articulación no es normal. La próxima vez vas a hacer una versión más suave de este ejercicio. Si vuelve a doler, lo dejamos en pausa.'
+    : `${p.lvl === 0 ? 'El dolor en una articulación no es normal, y esta ya es la versión más suave de este ejercicio.' : 'El dolor en una articulación no es normal, y este ejercicio ya te dolió antes.'} No va a aparecer en tus sesiones hasta que tú lo decidas. Cuéntale a tu médico o kinesiólogo qué movimiento te duele. Cuando te den el visto bueno, márcalo de nuevo en «Tu sesión de hoy».`;
+  pintar(`<h1>⚠️ ${pausa ? 'Dejemos este ejercicio en pausa' : 'Cuida esa articulación'}</h1><div class="card"><p>${texto}</p></div><div class="card">⚠️ ${ALERTA}</div>
+    <button type="button" id="ok">Entendido, continuar</button>${ultimo ? '' : '<button type="button" class="sec" id="terminar">Terminar por hoy</button>'}
+    <button type="button" class="link" id="volver">Me equivoqué: no era dolor</button>`);
+  on('volver', () => paso({ fase: E.enCurso.hechas >= p.sets ? 'como' : 'ejercicio' })); // vuelve a la pantalla desde la que llegó
   on('ok', () => registrar('dolor'));
+  on('terminar', () => registrar('dolor', true));
 }
 // terminar = cerrar la sesión aquí: las series hechas cuentan aunque falten ejercicios.
 function registrar(resultado, terminar) {
   const s = E.enCurso;
-  s.res.push({ id: Coach.MOVS[s.i].id, series: s.hechas, resultado });
-  if (!terminar && s.i + 1 < Coach.MOVS.length) return paso({ i: s.i + 1, hechas: 0, fase: 'ejercicio' });
+  s.res.push({ id: s.ids[s.i], series: s.hechas, resultado });
+  if (!terminar && s.i + 1 < s.ids.length) return paso({ i: s.i + 1, hechas: 0, fase: 'ejercicio' });
   const r = Coach.terminarSesion(E, s.res, hoy());
   salirSesion();
-  if (r.xp) resumen(r); else inicio(); // sin ninguna serie no hay nada que celebrar
+  // completa = ningún ejercicio quedó saltado, cortado ni sin hacer
+  const completa = s.res.length === s.ids.length && s.res.every(x => x.resultado);
+  const series = s.res.reduce((t, x) => t + x.series, 0);
+  if (r.xp) resumen(r, completa && !r.corta, series); else inicio(); // sin ninguna serie no hay nada que celebrar
 }
-function resumen(r) {
-  const x = Coach.xpNivel(E.xp), s = Coach.semana(E, hoy());
+const FRASES_BICI = ['Cada sesión es fuerza para la próxima subida.', 'Piernas y tronco más firmes: la bici se va a sentir más liviana.', 'Hoy sumaste fuerza. ¿Cuándo es la próxima salida en bici?'];
+function resumen(r, completa, series) {
+  const x = Coach.xpNivel(E.xp), s = Coach.semana(E, hoy()), t = Coach.totales(E);
   const titulo = id => Coach.MOVS.find(m => m.id === id).titulo;
-  const linea = { sube: e => `⬆️ ${titulo(e.id)}: ahora «${e.nombre}»`, baja: e => `↩️ ${titulo(e.id)}: volvemos a «${e.nombre}» para hacerlo bien`, max: e => `🏆 ${titulo(e.id)}: ¡dominado!` };
-  pintar(`<div class="centro"><h1>¡Sesión completada!</h1><p class="grande">⭐ +${r.xp} XP</p>
+  const linea = {
+    sube: e => `⬆️ ${titulo(e.id)}: subes de etapa. Ahora: «${e.nombre}»`,
+    casi: e => `⏫ ${titulo(e.id)}: vas muy bien. Si la próxima vez te va igual, subes de etapa`,
+    baja: e => e.causa === 'dolor' ? `↩️ ${titulo(e.id)}: como te dolió, volvemos a «${e.nombre}»` : `↩️ ${titulo(e.id)}: volvemos a «${e.nombre}» para hacerlo bien`,
+    pausa: e => `⏸️ ${titulo(e.id)}: en pausa por dolor. Coméntalo con tu médico o kinesiólogo`,
+    max: e => `🏆 ${titulo(e.id)}: ¡dominado!${Coach.MOVS.find(m => m.id === e.id).carga ? ' La próxima vez prueba con más peso.' : ''}`,
+  };
+  const bajada = completa ? '' : `<p>Hiciste ${plural(series, 'serie', 'series')}. ${r.corta ? 'Fue una sesión corta: suma puntos, pero no cuenta para tu semana (se necesitan 3 ejercicios).' : 'Todo suma.'}</p>`;
+  const llevas = [...(t.sesiones ? [plural(t.sesiones, 'sesión', 'sesiones')] : []), plural(t.series, 'serie', 'series')].join(' y ');
+  pintar(`<div class="centro"><h1>${completa ? '¡Sesión completada!' : '¡Buen trabajo!'}</h1>${bajada}<p class="grande">⭐ +${r.xp} puntos</p>
     ${r.nivelDespues > r.nivelAntes ? `<p class="grande">🎉 ¡Subiste a nivel ${x.nivel}: ${x.titulo}!</p>` : ''}</div>
     ${tarjetaNivel()}
     ${r.eventos.length ? `<div class="card">${r.eventos.map(e => `<p>${linea[e.evento](e)}</p>`).join('')}</div>` : ''}
-    ${fichasLogro(r.logros)}${tarjetaSemana()}
+    ${fichasLogro(r.logros)}<p class="centro">Ya llevas ${llevas} en total.</p>${tarjetaProximo()}${tarjetaSemana()}${E.bici ? `<p class="centro">🚵 ${FRASES_BICI[E.sesiones.length % FRASES_BICI.length]}</p>` : ''}
     <button type="button" class="sec" id="compartir">Compartir con mi familia</button><button type="button" id="ok">Volver al inicio</button>`);
   on('ok', inicio);
   on('compartir', async () => {
-    const text = `💪 ${E.nombre} completó su sesión n.º ${E.sesiones.length} en Roble. Nivel ${x.nivel} (${x.titulo}). Racha: ${plural(s.racha, 'semana', 'semanas')}.`;
+    const nivel = `Nivel ${x.nivel} (${x.titulo}).`;
+    const text = r.corta ? `💪 ${E.nombre} entrenó hoy en Roble. ${nivel}`
+      : `💪 ${E.nombre} ${completa ? 'completó' : 'hizo'} su sesión n.º ${t.sesiones} en Roble. ${nivel}${s.racha ? ` Lleva ${plural(s.racha, 'semana seguida', 'semanas seguidas')} entrenando.` : ''}`;
     try {
       if (navigator.share) { await navigator.share({ text }); return; }
     } catch (err) { if (err.name === 'AbortError') return; }
     window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
   });
-  decir('¡Sesión completada! Buen trabajo.');
+  decir(completa ? '¡Sesión completada! Buen trabajo.' : '¡Buen trabajo!');
   if (!quieto() && r.xp) confeti();
 }
 function confeti() {
@@ -516,22 +701,40 @@ document.addEventListener('visibilitychange', () => {
   if (enSesion) despierto();
   else if (pantalla === 'inicio') inicio(); // puede haber cambiado el día
 });
-const c = E && E.enCurso;
-const sana = c && Array.isArray(c.res) && c.i >= -1 && c.i < Coach.MOVS.length;
-if (!E) bienvenida();
-else if (sana && c.fecha === hoy()) seguirSesion();
+function arrancar() {
+  const c = E && E.enCurso;
+  // una sesión guardada por la versión anterior no trae la lista: eran estos siete
+  if (c && !c.ids) c.ids = ['piernas', 'empuje', 'tiron', 'cadera', 'pantorrillas', 'centro', 'equilibrio'];
+  const sana = c && Array.isArray(c.res) && Array.isArray(c.ids) && c.ids.every(id => Coach.MOVS.some(m => m.id === id)) &&
+    Number.isInteger(c.i) && c.i >= -1 && c.i < c.ids.length;
+  if (!E) bienvenida();
+  else if (sana && c.fecha === hoy() && c.ids.every(id => Coach.plan(E).some(p => p.id === id))) {
+    seguirSesion();
+    app.insertAdjacentHTML('afterbegin', '<div class="card">↩️ Seguimos donde quedaste.</div>');
+  } else {
+    let aviso;
+    // Sesión a medias de otro día: lo hecho cuenta igual, con la fecha en que se hizo.
+    // enCurso no pasa por Coach.valido, así que se aplica sobre una copia y solo se acepta
+    // si el resultado es válido: un dato dañado aquí no puede llevarse el avance guardado.
+    if (sana && c.i >= 0) try {
+      const copia = JSON.parse(JSON.stringify(E));
+      // si se cerró en la pantalla de dolor, ese dolor se anota igual
+      const r = Coach.terminarSesion(copia, [...c.res, { id: c.ids[c.i], series: c.hechas, resultado: c.fase === 'dolor' ? 'dolor' : null }], c.fecha);
+      if (Coach.valido(copia)) {
+        E = copia;
+        if (r.xp > 0) aviso = `✅ Guardé la sesión que dejaste a medias el ${dmy(c.fecha).slice(0, 5)}: +${r.xp} puntos.`;
+      }
+    } catch (_) { /* queda como estaba */ }
+    delete E.enCurso;
+    guardar();
+    inicio(aviso);
+  }
+}
+// Página y coach.js de versiones distintas: mostrar la bienvenida invitaría a registrarse encima del avance guardado.
+if (LISTO) arrancar();
 else {
-  // Sesión a medias de otro día: lo hecho cuenta igual, con la fecha en que se hizo.
-  // enCurso no pasa por Coach.valido, así que se aplica sobre una copia y solo se acepta
-  // si el resultado es válido: un dato dañado aquí no puede llevarse el avance guardado.
-  if (sana && c.i >= 0) try {
-    const copia = JSON.parse(JSON.stringify(E));
-    Coach.terminarSesion(copia, [...c.res, { id: Coach.MOVS[c.i].id, series: c.hechas, resultado: null }], c.fecha);
-    if (Coach.valido(copia)) E = copia;
-  } catch (_) { /* queda como estaba */ }
-  delete E.enCurso;
-  guardar();
-  inicio();
+  pintar('<h1>Estamos actualizando Roble</h1><p>Tu avance está guardado. Revisa tu conexión y vuelve a intentar.</p><button type="button" id="ok">Volver a intentar</button>');
+  on('ok', () => location.reload());
 }
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(() => {});
 </script>
