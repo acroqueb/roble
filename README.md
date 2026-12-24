@@ -11,10 +11,10 @@ Funciona en el teléfono, sin cuenta, sin publicidad y sin internet.
 
 - **Parte desde tu nivel real.** Tres pruebas simples (pararse de la silla, flexiones en la pared, equilibrio) deciden con qué ejercicios empiezas.
 - **Sesiones guiadas de unos 30 minutos.** Calentamiento, ejercicios con dibujos, series contadas, descansos con cronómetro y voz.
-- **Se ajusta sola.** Después de cada ejercicio respondes «¿cómo estuvo?» y la sesión siguiente sube, se mantiene o baja. Tú eliges qué ejercicios hacer cada día.
-- **Cuida las articulaciones.** Si un ejercicio duele, pasa a una versión más suave; si vuelve a doler, queda en pausa hasta que lo converses con tu médico o kinesiólogo.
+- **Se ajusta sola.** Después de cada ejercicio respondes «¿cómo estuvo?» y la sesión siguiente sube, se mantiene o baja. Tú eliges qué ejercicios hacer cada día. Si pasas unas semanas sin entrenar, retoma más suave.
+- **Cuida las articulaciones.** El botón «Me duele» está siempre a la vista. Si un ejercicio duele, pasa a una versión más suave; si vuelve a doler, queda en pausa hasta que lo converses con tu médico o kinesiólogo.
 - **Con lo que tengas en casa.** Una silla firme y una pared bastan. Las bandas elásticas y las mancuernas suman ejercicios.
-- **Para volver a la bicicleta.** Ejercicios pensados para ciclistas y un registro de salidas.
+- **Para volver a la bicicleta.** Ejercicios pensados para ciclistas, un registro de salidas y metas de pedaleo.
 - **Motiva sin apurar.** Puntos, niveles de Semilla a Roble, semanas seguidas, logros y una nueva medición cada cuatro semanas para ver el avance.
 - **Tus datos son tuyos.** Todo queda guardado en el teléfono; no se envía nada a ningún servidor. Hay un respaldo manual para cambiar de equipo.
 
@@ -46,4 +46,4 @@ Se publica con GitHub Pages desde la rama `main`.
 
 ## Créditos
 
-Ilustraciones de ejercicios: [Workout Guide](https://github.com/bryllim/workout-guide) (Bryl Lim), basadas en [Everkinetic](https://github.com/everkinetic/data), licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Algunos pictogramas son propios. Detalle en [`img/CREDITOS.txt`](img/CREDITOS.txt).
+Ilustraciones de ejercicios: [Workout Guide](https://github.com/bryllim/workout-guide) (Bryl Lim), basadas en [Everkinetic](https://github.com/everkinetic/data), licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); se les recortó el margen para que se vean más grandes. Varios pictogramas son propios. Detalle en [`img/CREDITOS.txt`](img/CREDITOS.txt).

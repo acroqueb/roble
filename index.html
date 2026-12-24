@@ -52,7 +52,9 @@ textarea { min-height: 120px; font-size: 18px; }
 .imagen img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .fila { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
 .fila h2, .fila p { margin: 0; }
-.fila .voz { width: 72px; flex: none; }
+.fila .voz { width: 92px; flex: none; font-size: 18px; padding: 4px; }
+.accion .fila > div { flex: 1; }
+button.dolor { width: 108px; flex: none; font-size: 18px; padding: 4px; border-color: #B3261E; color: #B3261E; }
 .accion { position: sticky; bottom: 0; background: #F6F4EE; margin: 0 -16px; padding: 8px 16px calc(4px + env(safe-area-inset-bottom)); text-align: center; border-top: 2px solid #ddd8c8; }
 .accion p { margin: 0; }
 .paso button { width: 88px; font-size: 40px; }
@@ -73,14 +75,14 @@ nav button[aria-current] { background: #1B5E20; color: #fff; }
 <body>
 <main id="app"></main>
 <nav id="nav" hidden><div></div></nav>
-<script src="./coach.js?v=2"></script>
+<script src="./coach.js?v=3"></script>
 <script>
 'use strict';
-const ATRIBUCION = 'Ilustraciones: Workout Guide (Bryl Lim), basadas en Everkinetic. Licencia CC BY-SA 4.0.';
+const ATRIBUCION = 'Ilustraciones: Workout Guide (Bryl Lim), basadas en Everkinetic y recortadas para esta app, más pictogramas propios. Licencia CC BY-SA 4.0.';
 const DESCARGO = 'Roble es una guía general de ejercicio y no reemplaza la indicación de tu médico o kinesiólogo.';
 const ALERTA = 'Si sientes dolor en el pecho, mareo o te falta el aire de forma inusual: detente y pide ayuda.';
 const KEY = 'roble.v1';
-const VERSION = 2; // igual a Coach.VERSION y al ?v= de la etiqueta de arriba: se suben juntos cuando cambia lo que la página espera de coach.js
+const VERSION = 3; // igual a Coach.VERSION y al ?v= de la etiqueta de arriba: se suben juntos cuando cambia lo que la página espera de coach.js
 // Falso si coach.js no cargó o es de otra versión (cachés a medio actualizar): ahí no se lee ni se escribe nada.
 const LISTO = typeof Coach !== 'undefined' && Coach.VERSION === VERSION;
 const $ = q => document.querySelector(q);
@@ -101,6 +103,9 @@ if (LISTO) try {
   if (!E && crudo) localStorage.setItem('roble.danado', crudo);
 } catch (_) { /* sin almacenamiento: queda en memoria */ }
 const guardar = () => { try { localStorage.setItem(KEY, JSON.stringify(E)); } catch (_) { /* queda en memoria */ } };
+// Otra ventana de Roble guardó algo (la pestaña del navegador y la app instalada comparten estos datos):
+// esta se recarga para no escribir encima con lo que tenía en memoria.
+addEventListener('storage', e => { if (e.key === KEY || e.key === null) location.reload(); });
 
 /* ---------- sonido, voz, pantalla encendida ---------- */
 let ac = null, candado = null;
@@ -173,7 +178,7 @@ function pintarInstalar() {
     // En iPhone la app instalada guarda sus datos aparte de Safari: conviene instalar antes de registrarse.
     ayuda.innerHTML = instalada() || recienInstalada || instalable || sinAyuda ? '' : `<div class="card"><strong>Para instalarla en el teléfono</strong><br>${/iPhone|iPad|iPod/.test(navigator.userAgent)
       ? 'Abre esta página en Safari, toca el botón Compartir y elige «Agregar a inicio». Hazlo antes de empezar, para que tu avance quede guardado en la app.'
-      : 'Abre esta página en Chrome (no dentro de WhatsApp ni en una pestaña de incógnito), toca los tres puntos ⋮ y elige «Agregar a la pantalla principal» o «Instalar app».'}<button type="button" class="link" id="ocultar">Ocultar</button></div>`;
+      : 'Abre esta página en Chrome (no dentro de WhatsApp), toca los tres puntos ⋮ y elige «Agregar a la pantalla principal» o «Instalar app».'}<button type="button" class="link" id="ocultar">Ocultar</button></div>`;
     on('ocultar', () => { sinAyuda = true; try { localStorage.setItem('roble.sinAyuda', '1'); } catch (_) {} pintarInstalar(); });
   }
 }
@@ -224,7 +229,7 @@ function seguridad(nombre) {
     <div class="card"><h2>Habla con tu médico antes de comenzar si:</h2>${lista(['tienes una enfermedad del corazón o presión alta no controlada', 'sientes dolor en el pecho, mareos o desmayos', 'tuviste una cirugía, fractura o caída reciente', 'tienes osteoporosis, una prótesis o dolor articular fuerte'])}</div>
     <div class="card"><h2>Durante el ejercicio:</h2>${lista(['respira siempre: suelta el aire al hacer fuerza', 'el cansancio muscular es normal; el dolor agudo en una articulación no', 'si sientes dolor en el pecho, mareo o falta de aire inusual: detente y pide ayuda'])}</div>
     <p>${DESCARGO}</p>
-    <div class="card"><label class="check"><input type="checkbox" id="leido"><span>Leí esto y, si algo de la lista me aplica, ya lo conversé con mi médico.</span></label></div>
+    <div class="card"><label class="check"><input type="checkbox" id="leido"><span>Leí la lista. Nada de eso me pasa, o ya lo conversé con mi médico.</span></label></div>
     <button type="button" id="ok" disabled>Continuar</button>`);
   $('#leido').onchange = ev => { $('#ok').disabled = !ev.target.checked; };
   on('ok', () => equipamiento(nombre));
@@ -255,6 +260,7 @@ function evaluar(alTerminar, salir) {
     pintar(`<p class="suave">Evaluación · prueba ${n} de 3</p><h1>${titulo}</h1><div class="card"><p>${texto}</p></div>
       <div id="cuerpo" class="centro">${cuerpo}</div>
       <button type="button" class="link" id="no">No puedo hacer esta prueba</button>
+      <p class="suave centro">${salir ? 'Si no puedes hacerla, la saltamos.' : 'Si no puedes hacerla, no importa: partes con la versión más suave.'}</p>
       ${salir ? '<button type="button" class="link" id="salir">Salir sin guardar</button>' : ''}`);
     on('no', () => { t[clave] = null; seguir(); });
     on('salir', salir);
@@ -310,7 +316,7 @@ function cronometrar(el, seg, alFin, titulo = 'Segundos', prep = 3) {
 
 function puntoDePartida(r) {
   pintar(`<h1>Tu punto de partida</h1><div class="card">${Coach.plan(E).map(p => `<p><strong>${p.titulo}:</strong> ${p.nombre}</p>`).join('')}</div>
-    <p class="centro grande">⭐ +${r.xp} puntos</p>${fichasLogro(r.logros)}<p class="centro">Con cada sesión ganas puntos y tu árbol crece: de Semilla a Roble.</p>
+    <p class="centro grande">⭐ +${r.xp} puntos</p>${fichasLogro(r.logros)}<p class="centro">🌱 Con la evaluación tu semilla ya brotó. Con cada sesión ganas puntos y tu árbol sigue creciendo, hasta ser un Roble.</p>
     <button type="button" id="ok">Ir al inicio</button>`);
   on('ok', inicio);
 }
@@ -354,7 +360,7 @@ function tarjetaSemana() {
     <p>${s.hechas > s.meta ? `${s.hechas} sesiones: ¡más que la meta!` : `${s.hechas} de ${s.meta} sesiones`}${E.bici ? ` · ${plural(s.salidas, 'salida', 'salidas')} en bici` : ''}</p>
     ${s.racha ? `<p class="grande">🔥 ${plural(s.racha, 'semana seguida', 'semanas seguidas')} entrenando</p>`
       : s.mejor ? `<p class="suave">Tu récord: ${plural(s.mejor, 'semana seguida', 'semanas seguidas')}. Esta semana empieza una nueva.</p>` : ''}
-    <p class="suave">Una semana cuenta con 2 sesiones o más.</p></div>`;
+    <p class="suave">La meta son 3 sesiones por semana. Con 2 ya cuenta para tus semanas seguidas.</p></div>`;
 }
 function tarjetaProximo() {
   const p = Coach.proximoLogro(E, hoy());
@@ -362,16 +368,23 @@ function tarjetaProximo() {
 }
 const hace = dias => { const d = new Date(); d.setDate(d.getDate() - dias); return Coach.fechaLocal(d); };
 const DURACIONES = [[30, 'Media hora'], [60, '1 hora'], [90, '1 hora y media'], [120, '2 horas o más']];
+// Metas de bici, en este orden: primero constancia, después duración.
+const METAS_BICI = ['pedal1', 'redonda', 'pedal5', 'hora', 'pedal15', 'horas10'];
+// ponytail: las salidas se anotan en múltiplos de 30 minutos; otro valor (respaldo editado a mano) se lee como «y media».
+const duracion = min => { const h = Math.floor(min / 60), y = min % 60 ? ' y media' : ''; return h ? `${plural(h, 'hora', 'horas')}${y}` : 'media hora'; };
 function tarjetaBici() {
   if (!E.bici) return '';
   const h = hoy(), deHoy = E.salidas.find(x => x.fecha === h), s = Coach.semana(E, h);
   const dur = deHoy && (DURACIONES.find(([m]) => m === deHoy.min) || [0, `${deHoy.min} minutos`])[1].toLowerCase();
-  const n = E.salidas.length, min = E.salidas.reduce((t, x) => t + x.min, 0), horas = Math.round(min / 60);
-  const total = n ? `<p>En total: ${plural(n, 'salida', 'salidas')}${min < 60 ? '' : horas === 1 ? ', 1 hora pedaleando' : `, unas ${horas} horas pedaleando`}</p>` : '';
+  const n = E.salidas.length, min = E.salidas.reduce((t, x) => t + x.min, 0);
+  const total = n ? `<p>En total: ${plural(n, 'salida', 'salidas')}${min < 60 ? '' : `, ${duracion(min)} pedaleando`}</p>` : '';
+  const meta = METAS_BICI.map(id => Coach.LOGROS.find(l => l.id === id)).find(l => l && !E.logros[l.id]);
+  const [van, de] = meta && meta.prog ? meta.prog(E, h) : [0, 0];
+  const proxima = meta ? `<p>🎯 Próxima meta en bici: <strong>${meta.emoji} ${meta.titulo}</strong><br>${meta.desc}${de > 1 ? `<br>Llevas ${van} de ${de}` : ''}</p>` : '';
   return `<div class="card centro"><h2>🚵 Bicicleta</h2>${total}${deHoy
-    ? `<p>✅ Hoy saliste en bici: ${dur}</p><button type="button" class="link" id="salida">Cambiar</button>`
+    ? `<p>✅ Hoy saliste en bici: ${dur}</p>${proxima}<button type="button" class="link" id="salida">Cambiar</button>`
     : `<p>${s.salidas ? `Esta semana: ${plural(s.salidas, 'salida', 'salidas')} en bici` : 'Esta semana todavía no anotas salidas'}</p>
-      ${s.hechas >= 2 && !E.salidas.some(x => x.fecha >= hace(6)) ? `<p>Ya llevas ${s.hechas} sesiones esta semana: buen momento para una vuelta corta.</p>` : ''}
+      ${s.hechas >= 2 && !E.salidas.some(x => x.fecha >= hace(6)) ? `<p>Ya llevas ${s.hechas} sesiones esta semana: buen momento para una vuelta corta.</p>` : ''}${proxima}
       <button type="button" class="sec" id="salida">Anotar una salida</button>`}</div>`;
 }
 function anotarSalida() {
@@ -414,7 +427,7 @@ function inicio(aviso) {
   const ultima = E.sesiones.map(s => s.fecha).sort().pop();
   const vuelta = Coach.retomar(E, h); // tras 14 días la sesión parte más suave: se aplica al abrir, así Inicio y Progreso ya lo muestran
   if (vuelta) guardar();
-  const rec = Coach.recomendados(E);
+  const rec = Coach.recomendados(E, h);
   pintar(`<h1>Hola, ${esc(E.nombre)}</h1><div id="instalar"></div>
     ${typeof aviso === 'string' ? `<div class="card">${aviso}</div>` : ''}
     ${E.novedades ? '<div class="card centro"><h2>🆕 Roble tiene novedades</h2><button type="button" class="sec" id="ver-novedades">Ver novedades</button></div>' : ''}
@@ -455,9 +468,9 @@ function progreso() {
       <button type="button" class="sec" id="medir">Repetir evaluación</button></div>
     <div class="card"><h2>Tu próxima sesión</h2><p class="suave">Se ajusta sola según cómo te va.</p>${Coach.plan(E).map(p => `<p><strong>${p.titulo}</strong> · Etapa ${p.lvl + 1} de ${p.totalNiveles}<br>${p.nombre}<br>${dosis(p)}${p.pausa ? '<br>⏸️ En pausa por dolor' : ''}</p>`).join('')}</div>
     <div class="card"><h2>Tu historia</h2><p>${E.creado ? `Desde el ${esc(dmy(String(E.creado)))}: ` : ''}${historia}</p></div>
-    <div class="card"><label class="check"><input type="checkbox" id="voz"${E.voz ? ' checked' : ''}><span>Voz del entrenador</span></label></div>
-    <div class="card" id="equipo"><h2>Mi equipo</h2>${casillas(tengo)}</div>
-    <div class="card"><h2>Respaldo</h2><p class="suave">Un respaldo es una copia de tu avance. Guárdala (por ejemplo, enviándotela por WhatsApp) por si cambias de teléfono.</p><button type="button" class="sec" id="respaldar">Guardar respaldo</button><p id="aviso" role="status"></p>
+    <div class="card"><label class="check"><input type="checkbox" id="voz"${E.voz ? ' checked' : ''}><span>Voz del entrenador (lee en voz alta cada ejercicio)</span></label></div>
+    <div class="card" id="equipo"><h2>Mi equipo</h2>${casillas(tengo)}<p class="suave">Con más equipo, tu entrenador suma ejercicios.</p></div>
+    <div class="card"><h2>Respaldo</h2><p class="suave">Un respaldo es un texto con todo tu avance. Toca el botón y envíatelo a ti mismo o a un familiar (por WhatsApp o correo). Si cambias de teléfono, lo pegas aquí abajo y recuperas todo.</p><button type="button" class="sec" id="respaldar">Guardar respaldo</button><p id="aviso" role="status"></p>
       <label for="pegado">Pega aquí un respaldo</label><textarea id="pegado"></textarea>
       <button type="button" class="sec" id="restaurar">Restaurar respaldo</button></div>
     <p class="suave">${DESCARGO}</p><p class="suave">${credito}</p>`, 'progreso');
@@ -475,7 +488,7 @@ function progreso() {
     const text = JSON.stringify(E);
     const aviso = m => { $('#aviso').textContent = m; };
     try {
-      if (navigator.share) { await navigator.share({ text }); return; }
+      if (navigator.share) { await navigator.share({ text }); aviso('Listo. Guarda ese mensaje: con él recuperas tu avance.'); return; }
     } catch (err) { if (err.name === 'AbortError') return; }
     try {
       await navigator.clipboard.writeText(text);
@@ -487,6 +500,7 @@ function progreso() {
     }
   });
   on('restaurar', () => {
+    if (!$('#pegado').value.trim()) { $('#aviso').textContent = 'Primero pega el texto del respaldo en el cuadro.'; return; }
     let s = null;
     try { s = Coach.migrar(JSON.parse($('#pegado').value)); } catch (_) {}
     if (!Coach.valido(s)) { $('#aviso').textContent = 'Ese texto no es un respaldo de Roble. No se cambió nada.'; return; }
@@ -508,7 +522,7 @@ function logros() {
     <div class="logros">${Coach.LOGROS.filter(l => !l.si || l.si(E) || E.logros[l.id]).map(l => {
     const f = E.logros[l.id];
     const [van, meta] = l.prog ? l.prog(E, hoy()) : [0, 0];
-    const llevas = !f && meta > 1 ? `<br>Llevas ${van} de ${meta}` : '';
+    const llevas = !f && meta > 1 && van * 5 >= meta ? `<br>Llevas ${van} de ${meta}` : '';
     return `<div class="card${f ? '' : ' falta'}"><div class="emoji">${l.emoji}</div><strong>${l.titulo}</strong><br>${f ? dmy(f) : l.desc}${llevas}</div>`;
   }).join('')}</div>`, 'logros');
 }
@@ -517,24 +531,31 @@ function logros() {
 // E.enCurso = { fecha, ids (ejercicios de esta sesión), i (-1 = calentamiento), hechas, res, fase, fin }
 const dosis = p => `${plural(p.sets, 'serie', 'series')} de ${p.unidad === 'seg' ? plural(p.objetivo, 'segundo', 'segundos') : plural(p.objetivo, 'repetición', 'repeticiones')}${p.porLado ? ' por lado' : ''}`;
 const actual = () => Coach.plan(E).find(p => p.id === E.enCurso.ids[E.enCurso.i]);
+const SUAVE = { 1: 'Hoy partimos con menos repeticiones. En un par de sesiones vas a estar donde ibas.',
+  2: 'Hoy partimos más suave: 2 series, menos repeticiones y solo los ejercicios esenciales. Volvemos a subir de a poco.',
+  3: 'Fue una pausa larga: hoy partimos una etapa más abajo, con 2 series y solo los ejercicios esenciales. El cuerpo se acuerda: vas a recuperar rápido.' };
 function hoyToca() {
   const vuelta = Coach.retomar(E, hoy());
   guardar();
-  const rec = Coach.recomendados(E), extras = Coach.extrasDeHoy(E);
-  const etiqueta = p => p.pausa ? ' <em>en pausa por dolor</em>' : p.extra && !extras.includes(p.id) ? ' <em>opcional hoy</em>' : '';
+  const rec = Coach.recomendados(E, hoy());
+  const etiqueta = p => p.pausa ? '<br><em data-pausa></em>' : p.extra && !rec.includes(p.id) ? '<br><em>extra · márcalo si hoy quieres hacer más</em>' : '';
   pintar(`<h1>Tu sesión de hoy</h1>
-    ${vuelta ? `<div class="card">👋 Pasaron ${vuelta.dias} días desde tu última sesión. Hoy partimos más suave y volvemos a subir de a poco.</div>` : ''}
-    ${E.sesiones.length ? '' : '<div class="card">ℹ️ «2 series de 8 repeticiones» quiere decir: haces 8 repeticiones seguidas, descansas un minuto y haces otras 8.</div>'}
+    ${vuelta ? `<div class="card">👋 Pasaron ${vuelta.dias} días desde tu última sesión. ${SUAVE[vuelta.grado] || SUAVE[2]}</div>` : ''}
+    ${E.sesiones.length ? '' : '<div class="card">ℹ️ «2 series de 8 repeticiones» quiere decir: haces 8 repeticiones seguidas, descansas un minuto y haces otras 8.<br>Cada ejercicio tiene etapas, de la más suave a la más exigente: tu entrenador te sube cuando estés listo.</div>'}
     <p>Esto recomienda tu entrenador para hoy. Puedes quitar o sumar ejercicios.</p>
-    ${Coach.plan(E).map(p => `<label class="card check ejer"><input type="checkbox" value="${p.id}"${rec.includes(p.id) ? ' checked' : ''}><span><strong>${p.titulo}</strong>${etiqueta(p)}<br>${p.nombre}<br>${dosis(p)}</span></label>`).join('')}
+    ${Coach.plan(E).map(p => `<label class="card check ejer"><input type="checkbox" value="${p.id}"${rec.includes(p.id) ? ' checked' : ''}><span><strong>${p.titulo}</strong><br>${p.nombre}<br>${dosis(p)}${etiqueta(p)}</span></label>`).join('')}
     <div class="accion"><button type="button" id="ok"></button><p class="suave" id="nota"></p></div><button type="button" class="link" id="volver">Volver al inicio</button>`);
   const casilla = [...document.querySelectorAll('.ejer input')];
   const marcados = () => casilla.filter(x => x.checked).map(x => x.value);
   const rotulo = () => {
+    casilla.forEach(x => {
+      const em = x.parentNode.querySelector('[data-pausa]');
+      if (em) em.textContent = x.checked ? '▶️ Lo retomas hoy, con cuidado. Si vuelve a doler, detente.' : '⏸️ En pausa porque te dolió. Si ya no duele, márcalo para retomarlo.';
+    });
     const ids = marcados();
     $('#ok').disabled = !ids.length;
     $('#ok').textContent = ids.length ? `Empezar · unos ${Coach.minutos(E, ids)} min` : 'Marca al menos un ejercicio';
-    $('#nota').textContent = ids.length && ids.length < 3 ? 'Con menos de 3 ejercicios suma puntos, pero no cuenta para tu semana.' : '';
+    $('#nota').textContent = ids.length && ids.length < 3 ? 'Con menos de 3 ejercicios ganas puntos, pero no cuenta como una de tus 3 sesiones de la semana.' : '';
   };
   casilla.forEach(x => { x.onchange = rotulo; });
   rotulo();
@@ -579,14 +600,15 @@ function ejercicio(prefijo) {
   const lado = p.porLado ? ' por lado' : '';
   pintar(`<div class="fila"><p class="suave">Ejercicio ${s.i + 1} de ${s.ids.length} · ${p.titulo}</p><button type="button" class="sec voz" id="voz"></button></div>
     <h1>${p.nombre}</h1><p class="suave">Etapa ${p.lvl + 1} de ${p.totalNiveles}</p>
-    ${p.cuidado ? '<div class="card">⚠️ La última vez este ejercicio te dolió. Hazlo con cuidado y, si vuelve a doler, detente.</div>' : ''}${caja(p.img)}
+    ${p.cuidado ? '<div class="card">⚠️ La última vez este ejercicio te dolió. Hazlo con cuidado y, si vuelve a doler, detente.</div>' : ''}
+    ${p.masPeso ? '<div class="card">🏋️ Ya dominas este ejercicio con el peso que usabas. Hoy prueba con uno mayor y haz las repeticiones que salgan bien. Si no tienes uno mayor, sigue con el mismo.</div>' : ''}${caja(p.img)}${p.unidad === 'seg' && p.img && p.img.length === 1 ? '<p class="suave centro">Mantén esta posición</p>' : ''}
     <div class="card"><ul>${p.claves.map(c => `<li>${c}</li>`).join('')}</ul></div>${p.bici ? `<p>🚵 Para la bici: ${p.bici}</p>` : ''}
     <div class="accion"><p>Serie ${s.hechas + 1} de ${p.sets}</p><p class="grande">${p.objetivo} ${unidad}${lado}</p>
-      <div id="cuerpo"><button type="button" id="ok">${p.unidad === 'seg' ? '▶ Empezar' : '✔ Serie lista'}</button></div></div>
-    <button type="button" class="link" id="saltar">Saltar este ejercicio</button><button type="button" class="link" id="duele">⚠️ Siento dolor</button><button type="button" class="link" id="terminar">Terminar por hoy</button>`);
+      <div class="fila"><button type="button" class="sec dolor" id="duele">⚠️<br>Me duele</button><div id="cuerpo"><button type="button" id="ok">${p.unidad === 'seg' ? '▶ Empezar' : '✔ Serie lista'}</button></div></div></div>
+    <button type="button" class="link" id="saltar">Saltar este ejercicio</button><button type="button" class="link" id="terminar">Terminar por hoy</button>`);
   animar();
   const rotuloVoz = () => {
-    $('#voz').textContent = E.voz ? '🔊' : '🔇';
+    $('#voz').innerHTML = E.voz ? '🔊<br>Voz' : '🔇<br>Sin voz';
     $('#voz').setAttribute('aria-label', E.voz ? 'Apagar la voz' : 'Encender la voz');
   };
   rotuloVoz();
@@ -633,7 +655,7 @@ function avisoDolor() {
   const p = actual(), ultimo = E.enCurso.i + 1 >= E.enCurso.ids.length;
   const pausa = Coach.dolorPausa(E, p.id);
   const texto = !pausa ? 'El dolor en una articulación no es normal. La próxima vez vas a hacer una versión más suave de este ejercicio. Si vuelve a doler, lo dejamos en pausa.'
-    : `${p.lvl === 0 ? 'El dolor en una articulación no es normal, y esta ya es la versión más suave de este ejercicio.' : 'El dolor en una articulación no es normal, y este ejercicio ya te dolió antes.'} No va a aparecer en tus sesiones hasta que tú lo decidas. Cuéntale a tu médico o kinesiólogo qué movimiento te duele. Cuando te den el visto bueno, márcalo de nuevo en «Tu sesión de hoy».`;
+    : `${p.lvl === 0 ? 'El dolor en una articulación no es normal, y esta ya es la versión más suave de este ejercicio.' : 'El dolor en una articulación no es normal, y este ejercicio ya te dolió antes.'} No va a aparecer en tus sesiones hasta que tú lo decidas. Cuéntale a tu médico o kinesiólogo qué movimiento te duele. Cuando te den el visto bueno, lo retomas marcando su casilla en «Tu sesión de hoy».`;
   pintar(`<h1>⚠️ ${pausa ? 'Dejemos este ejercicio en pausa' : 'Cuida esa articulación'}</h1><div class="card"><p>${texto}</p></div><div class="card">⚠️ ${ALERTA}</div>
     <button type="button" id="ok">Entendido, continuar</button>${ultimo ? '' : '<button type="button" class="sec" id="terminar">Terminar por hoy</button>'}
     <button type="button" class="link" id="volver">Me equivoqué: no era dolor</button>`);
@@ -662,11 +684,13 @@ function resumen(r, completa, series) {
     casi: e => `⏫ ${titulo(e.id)}: vas muy bien. Si la próxima vez te va igual, subes de etapa`,
     baja: e => e.causa === 'dolor' ? `↩️ ${titulo(e.id)}: como te dolió, volvemos a «${e.nombre}»` : `↩️ ${titulo(e.id)}: volvemos a «${e.nombre}» para hacerlo bien`,
     pausa: e => `⏸️ ${titulo(e.id)}: en pausa por dolor. Coméntalo con tu médico o kinesiólogo`,
-    max: e => `🏆 ${titulo(e.id)}: ¡dominado!${Coach.MOVS.find(m => m.id === e.id).carga ? ' La próxima vez prueba con más peso.' : ''}`,
+    max: e => `🏆 ${titulo(e.id)}: ${e.carga ? '¡dominado con este peso! La próxima vez prueba con uno mayor' : '¡dominado!'}`,
   };
-  const bajada = completa ? '' : `<p>Hiciste ${plural(series, 'serie', 'series')}. ${r.corta ? 'Fue una sesión corta: suma puntos, pero no cuenta para tu semana (se necesitan 3 ejercicios).' : 'Todo suma.'}</p>`;
+  const subio = r.eventos.filter(e => e.evento === 'sube').length;
+  const desglose = [`${plural(series, 'serie', 'series')} × 10`, ...(r.corta ? [] : ['50 por la sesión']), ...(subio ? [`${30 * subio} por subir de etapa`] : [])].join(' + ');
+  const bajada = completa ? '' : `<p>Hiciste ${plural(series, 'serie', 'series')}. ${r.corta ? 'Fue una sesión corta: suma puntos, pero no cuenta como sesión de la semana (para eso se necesitan 3 ejercicios).' : 'Todo suma, y cuenta como sesión de la semana.'}</p>`;
   const llevas = [...(t.sesiones ? [plural(t.sesiones, 'sesión', 'sesiones')] : []), plural(t.series, 'serie', 'series')].join(' y ');
-  pintar(`<div class="centro"><h1>${completa ? '¡Sesión completada!' : '¡Buen trabajo!'}</h1>${bajada}<p class="grande">⭐ +${r.xp} puntos</p>
+  pintar(`<div class="centro"><h1>${completa ? '¡Sesión completada!' : '¡Buen trabajo!'}</h1>${bajada}<p class="grande">⭐ +${r.xp} puntos</p><p class="suave">${desglose}</p>
     ${r.nivelDespues > r.nivelAntes ? `<p class="grande">🎉 ¡Subiste a nivel ${x.nivel}: ${x.titulo}!</p>` : ''}</div>
     ${tarjetaNivel()}
     ${r.eventos.length ? `<div class="card">${r.eventos.map(e => `<p>${linea[e.evento](e)}</p>`).join('')}</div>` : ''}

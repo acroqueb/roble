@@ -7,11 +7,14 @@ Basadas en arte original de Everkinetic: https://github.com/everkinetic/data
 Licencia: Creative Commons Atribucion-CompartirIgual 4.0 Internacional (CC BY-SA 4.0)
 https://creativecommons.org/licenses/by-sa/4.0/
 
-Los archivos se usan sin modificaciones; solo cambio el nombre
-(<ejercicio>/frame-N.svg paso a <ejercicio>-N.svg).
+Cambios hechos: se renombraron los archivos (<ejercicio>/frame-N.svg paso a
+<ejercicio>-N.svg) y se recorto el margen (solo se ajusto el viewBox, con el
+width y height de la etiqueta raiz; el dibujo no cambia).
 
 2) Pictogramas propios de Roble
 
 pararse-silla-N.svg, pararse-silla-manos-N.svg, pies-juntos.svg, pies-medio-paso.svg,
-pies-en-linea.svg y un-pie.svg se dibujaron para Roble; no vienen de Workout Guide.
+pies-en-linea.svg, un-pie.svg, sentadilla-silla-N.svg, sentadilla-pared.svg,
+sentadilla-pared-profunda.svg y remo-silla-N.svg se dibujaron para Roble; no vienen
+de Workout Guide.
 Se publican bajo la misma licencia CC BY-SA 4.0.

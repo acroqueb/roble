@@ -144,7 +144,7 @@ assert.ok(b.logros.redonda);
 assert.strictEqual(C.semana(b, '2026-12-23').salidas, 1);
 for (const f of ['17', '18']) sal(30, '2026-12-' + f);
 assert.ok(!b.logros.pedal5);
-assert.deepStrictEqual(sal(30, '2026-12-19').logros, ['pedal5']);
+assert.deepStrictEqual(sal(30, '2026-12-19').logros, ['pedal5', 'horas10']); // 620 minutos acumulados
 b.xp = 0;
 assert.strictEqual(sal(30, '2026-12-20').xp, 0); // el XP nunca baja de cero
 
@@ -155,7 +155,7 @@ for (const eq of [de(true, false, true), de(false, false, true), de(true, true, 
     eq.movs[m.id] = { lvl, sets: 2, reps: m.min };
     for (const p of C.plan(eq)) for (const src of p.img || []) assert.ok(assets.has(src), src);
   }
-for (const n of ['goblet-squat-1', 'one-arm-dumbbell-row-1', 'seated-dumbbell-press-1', 'standing-dumbbell-press-1', 'bicep-curl-1', 'hammer-curl-1', 'farmer-carry-1', 'wall-sit-1',
+for (const n of ['goblet-squat-1', 'remo-silla-1', 'remo-silla-2', 'sentadilla-silla-1', 'sentadilla-silla-2', 'sentadilla-pared', 'sentadilla-pared-profunda', 'arm-circles-1', 'seated-dumbbell-press-1', 'standing-dumbbell-press-1', 'bicep-curl-1', 'hammer-curl-1', 'farmer-carry-1',
   'pararse-silla-manos-3', 'pararse-silla-3', 'pies-juntos', 'pies-medio-paso', 'pies-en-linea', 'un-pie', 'calf-raise-3', 'bird-dog-1', 'bird-dog-3', 'incline-push-up-1', 'plank-3', 'plank-1']) assert.ok(assets.has(`./img/${n}.svg`), n);
 for (const src of assets) assert.ok(require('fs').existsSync(require('path').join(__dirname, src)), 'falta ' + src);
 
@@ -163,7 +163,7 @@ for (const src of assets) assert.ok(require('fs').existsSync(require('path').joi
 const leer = f => require('fs').readFileSync(require('path').join(__dirname, f), 'utf8');
 const veces = (texto, parte) => texto.split(parte).length - 1;
 // versión y archivos que el service worker incrusta uno dentro de otro
-assert.strictEqual(C.VERSION, 2);
+assert.strictEqual(C.VERSION, 3);
 assert.strictEqual(veces(leer('index.html'), `const VERSION = ${C.VERSION};`), 1);
 assert.strictEqual(veces(leer('index.html'), `<script src="./coach.js?v=${C.VERSION}"></script>`), 1); // el ?v= evita que una caché junte esta página con un coach.js anterior
 assert.strictEqual(veces(leer('index.html'), '<script src="./coach.js'), 1); // una sola etiqueta lo carga: es la que sw.js reemplaza
@@ -179,9 +179,10 @@ assert.deepStrictEqual(niv('pantorrillas').slice(0, 2).map(l => l.img), ['calf-r
 assert.deepStrictEqual(niv('centro').map(l => l.img), [['incline-push-up-1'], ['incline-push-up-1'], ['plank-3'], ['plank-1']]);
 assert.deepStrictEqual(niv('equilibrio').map(l => l.img[0]), ['pies-juntos', 'pies-medio-paso', 'pies-en-linea', 'un-pie', 'un-pie']);
 assert.ok(niv('equilibrio').every(l => l.claves.at(-1) === 'El dibujo muestra los pies vistos desde arriba'));
-const PESO = 'Parte con poco peso: las 2 últimas repeticiones deben costar, pero salir bien';
+const PESO = 'Parte con tu peso más liviano. Lo justo es que las 2 últimas repeticiones cuesten, pero salgan bien';
 for (const l of [...niv('remo'), ...niv('brazos'), niv('hombros')[0]]) assert.strictEqual(l.claves[1], PESO);
-assert.strictEqual(ficha(de(false, false, false), 'remo').claves[1], PESO);
+const botella = ficha(de(false, false, false), 'remo').claves;
+assert.ok(botella[0].includes('botella') && botella[0].includes('bidón') && !botella.includes(PESO));
 const goblet = de(false, true, false);
 goblet.movs.piernas.lvl = 4;
 assert.strictEqual(ficha(goblet, 'piernas').claves[1], PESO);
@@ -247,14 +248,43 @@ v.movs.piernas = { lvl: 2, sets: 3, reps: 12 };
 assert.strictEqual(C.retomar(v, '2026-12-23'), null); // 13 días: cuentan también las cortas
 assert.deepStrictEqual(v.movs.piernas, { lvl: 2, sets: 3, reps: 12 });
 assert.ok(C.valido(v) && v.retomo === undefined);
-assert.deepStrictEqual(C.retomar(v, '2026-12-24'), { dias: 14 });
-assert.deepStrictEqual([v.movs.piernas, v.movs.agarre], [{ lvl: 2, sets: 2, reps: 8 }, { lvl: 0, sets: 2, reps: 20 }]);
+assert.deepStrictEqual(C.retomar(v, '2026-12-24'), { dias: 14, grado: 1 });
+assert.deepStrictEqual([v.movs.piernas, v.movs.agarre], [{ lvl: 2, sets: 3, reps: 8 }, { lvl: 0, sets: 2, reps: 20 }]); // 14 días: conserva las series
 v.movs.piernas.reps = 10;
-assert.deepStrictEqual(C.retomar(v, '2026-12-25'), { dias: 15 });
+assert.deepStrictEqual(C.retomar(v, '2026-12-25'), { dias: 15, grado: 1 });
 assert.strictEqual(v.movs.piernas.reps, 10); // una sola vez por pausa
-delete v.retomo;
-assert.deepStrictEqual(C.retomar(v, '2027-02-08'), { dias: 60 });
+assert.deepStrictEqual(C.retomar(v, '2027-01-07'), { dias: 28, grado: 2 });
+assert.deepStrictEqual(v.movs.piernas, { lvl: 2, sets: 2, reps: 8 });
+assert.deepStrictEqual(C.retomar(v, '2027-02-08'), { dias: 60, grado: 3 });
 assert.deepStrictEqual([v.movs.piernas.lvl, v.movs.empuje.lvl], [1, 0]);
+
+// abrió la app el día 19 y volvió el día 181: termina una etapa más abajo, y al día siguiente nada más cambia
+const largo = C.nuevoEstado('Lar', '2026-01-01');
+largo.sesiones = [{ fecha: '2026-01-01' }];
+largo.movs.piernas = { lvl: 2, sets: 3, reps: 12 };
+largo.fuera = ['cadera'];
+largo.movs.cadera = { lvl: 1, sets: 3, reps: 10 };
+largo.cuidado = { cadera: 1 };
+assert.strictEqual(C.retomar(largo, '2026-01-20').grado, 1);
+assert.deepStrictEqual(C.retomar(largo, '2026-07-01'), { dias: 181, grado: 3 });
+assert.deepStrictEqual(largo.movs.piernas, { lvl: 1, sets: 2, reps: 8 });
+const tras = JSON.stringify(largo);
+C.retomar(largo, '2026-07-02');
+assert.strictEqual(JSON.stringify(largo), tras);
+assert.deepStrictEqual([largo.cuidado.cadera, ficha(largo, 'cadera').cuidado], [0, true]); // en pausa: conserva el aviso
+// pausa que ya aplicó la versión anterior (sin grado): cuenta como grado 2
+const previo = C.nuevoEstado('Pre', '2026-01-01');
+Object.assign(previo, { sesiones: [{ fecha: '2026-01-01' }], retomo: '2026-01-01' });
+previo.movs.piernas = { lvl: 2, sets: 2, reps: 10 };
+C.retomar(previo, '2026-02-15');
+assert.deepStrictEqual(previo.movs.piernas, { lvl: 2, sets: 2, reps: 10 });
+
+// tras 28 días sin entrenar solo se recomienda la base
+const aus = de(true, true, true);
+aus.sesiones = [{ fecha: '2026-12-01' }];
+assert.deepStrictEqual(C.recomendados(aus, '2026-12-29'), BASE);
+assert.ok(C.recomendados(aus, '2026-12-28').length > BASE.length);
+assert.deepStrictEqual(C.recomendados(aus, '2026-12-28'), C.recomendados(aus));
 
 // racha más larga
 const hist = con('2026-10-05', '2026-10-07', '2026-10-12', '2026-10-14', '2026-10-19', '2026-10-21', '2026-12-14', '2026-12-16');
@@ -266,12 +296,13 @@ assert.strictEqual(C.xpNivel(1e6).proximo, null);
 assert.strictEqual(C.TITULOS.length, 10);
 
 // logros
-assert.deepStrictEqual(C.LOGROS.map(l => l.id), ['primera', 's5', 's10', 's25', 's50', 'semana3', 'racha2', 'racha4', 'racha12', 'series100', 'series500', 'sube', 'medido', 'equilibrista', 'pedal1', 'hora', 'pedal5', 'redonda', 'cuesta', 'firme']);
+assert.deepStrictEqual(C.LOGROS.map(l => l.id), ['primera', 's5', 's10', 's25', 's50', 'semana3', 'racha2', 'racha4', 'racha12', 'series100', 'series500', 'sube', 'medido', 'equilibrista', 'pedal1', 'hora', 'pedal5', 'pedal15', 'horas10', 'redonda', 'cuesta', 'firme']);
 const L = id => C.LOGROS.find(l => l.id === id);
 assert.deepStrictEqual(L('s5').prog({ sesiones: Array(8).fill({ series: 1 }) }), [5, 5]); // nunca más que la meta
 assert.ok(L('s5').pred({ sesiones: Array(5).fill({}) }) && !L('s5').pred({ sesiones: [{}, {}, {}, {}, { corta: true }] }));
 assert.deepStrictEqual(L('series100').prog({ sesiones: [{ series: 40, corta: true }, { series: 2 }] }), [42, 100]);
-assert.deepStrictEqual(L('racha4').prog(hist, '2026-12-23'), [3, 4]); // usa la mejor, no la actual
+assert.deepStrictEqual(L('racha4').prog(hist, '2026-12-23'), [1, 4]); // muestra la actual
+assert.ok(L('racha2').pred(hist, '2026-12-23') && !L('racha4').pred(hist, '2026-12-23')); // se entrega con el récord
 const p = C.nuevoEstado('Pro', '2026-12-01');
 assert.deepStrictEqual(C.proximoLogro(p, '2026-12-23'), { id: 'primera', emoji: '👣', titulo: 'Primer paso', desc: 'Completa tu primera sesión', llevas: 0, meta: 1 });
 p.sesiones = [{ fecha: '2026-12-21', series: 6 }, { fecha: '2026-12-22', series: 6 }];
@@ -283,6 +314,22 @@ assert.strictEqual(C.proximoLogro(p, '2026-12-23').id, 'pedal5');
 const ci = C.nuevoEstado('Cic', '2026-12-01');
 ci.bici = true;
 assert.deepStrictEqual(C.registrarTest(ci, { silla: 12, pared: 0, equilibrio: 10 }, '2026-12-01').logros, ['cuesta', 'firme']);
+
+// más peso: al dominar un ejercicio con carga queda el aviso para la próxima vez
+const mp = de(true, true, false);
+mp.movs.brazos = { lvl: 1, sets: 3, reps: 12 };
+const rp = hacer(mp, ['brazos', 'piernas', 'empuje'], '2026-12-02');
+assert.deepStrictEqual(rp.eventos.find(v => v.id === 'brazos'), { id: 'brazos', evento: 'max', nombre: 'Curl martillo', carga: true });
+assert.deepStrictEqual([mp.masPeso, ficha(mp, 'brazos').masPeso, ficha(mp, 'piernas').masPeso], [{ brazos: true }, true, false]);
+hacer(mp, ['brazos', 'piernas', 'empuje'], '2026-12-04', 'dificil');
+assert.deepStrictEqual(mp.masPeso, {}); // el aviso vale para una vez
+mp.movs.piernas = { lvl: 4, sets: 3, reps: 12 }; // la sentadilla con mancuerna también es con carga; la de banda, no
+assert.strictEqual(ficha(mp, 'piernas').carga, true);
+assert.strictEqual(hacer(mp, TRES, '2026-12-06', 'facil').eventos.find(v => v.id === 'piernas').carga, true);
+const sinM = de(true, false, false);
+sinM.movs.piernas = { lvl: 4, sets: 3, reps: 12 };
+assert.deepStrictEqual([ficha(sinM, 'piernas').carga, hacer(sinM, TRES, '2026-12-06', 'facil').eventos.find(v => v.id === 'piernas').carga], [false, undefined]);
+assert.ok(C.valido(mp) && !C.valido({ ...mp, masPeso: null }) && C.migrar(JSON.parse(V1)).masPeso);
 
 // borrar una salida
 const s2 = de(true, false, true);
@@ -297,5 +344,14 @@ assert.deepStrictEqual([C.borrarSalida(s2, '2026-12-21').xp, s2.xp], [-20, 0]);
 assert.deepStrictEqual([mig.novedades, mig.cuidado], [true, {}]);
 assert.strictEqual(C.migrar(C.nuevoEstado('N', '2026-12-01')).novedades, undefined);
 for (const basura of [undefined, 0, [], { v: 1 }, { v: 1, movs: 3 }]) assert.doesNotThrow(() => C.migrar(basura));
+
+// metas largas de bici
+const cinco = { salidas: Array(5).fill({ min: 90 }) };
+assert.deepStrictEqual(L('horas10').prog(cinco), [7, 10]);
+assert.deepStrictEqual(L('pedal15').prog(cinco), [5, 15]);
+const sinBici = C.nuevoEstado('Pie', '2026-12-01');
+sinBici.salidas = Array(14).fill({ fecha: '2026-12-01', min: 90 });
+sinBici.logros = Object.fromEntries(C.LOGROS.filter(l => !l.si).map(l => [l.id, '2026-12-01']));
+assert.strictEqual(C.proximoLogro(sinBici, '2026-12-23'), null);
 
 console.log('OK');

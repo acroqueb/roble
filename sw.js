@@ -2,7 +2,7 @@
 // La página y su lógica (index.html + coach.js) se bajan JUNTAS y se guardan como una sola respuesta,
 // con coach.js incrustado. Así nunca se mezclan versiones distintas, ni con mala señal a mitad de una
 // actualización: o llega la pareja nueva completa, o se usa la pareja guardada.
-const CACHE = 'roble-v2';
+const CACHE = 'roble-v3';
 const RAIZ = new URL('./', self.location).href;
 const RESTO = ['./manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 const ETIQUETA = /<script src="\.\/coach\.js[^"]*"><\/script>/; // la de index.html, con su ?v=
@@ -15,10 +15,13 @@ const fresco = async url => {
 };
 const html = cuerpo => new Response(cuerpo, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 
+const version = texto => (/const VERSION = (\d+)/.exec(texto) || [])[1];
 // Baja la pareja y, si cambió, la guarda. Sin la etiqueta no hay dónde incrustar: la página se entrega
 // tal cual y pide coach.js por su cuenta.
 async function pagina() {
   const [pag, js] = await Promise.all(['./index.html', './coach.js'].map(u => fresco(u).then(r => r.text())));
+  // Durante una publicación el servidor puede entregar un archivo nuevo y el otro todavía viejo: esa pareja no se usa ni se guarda.
+  if (version(pag) !== version(js)) throw new Error('página y lógica de versiones distintas');
   const cuerpo = pag.replace(ETIQUETA, () => `<script>${js}</script>`);
   const c = await caches.open(CACHE), previa = await c.match(RAIZ);
   const cambio = !previa || await previa.text() !== cuerpo;
@@ -30,7 +33,7 @@ async function pagina() {
 async function dibujos(js) {
   const c = await caches.open(CACHE);
   const lista = new Function(js + '\nreturn Coach.assets();')();
-  await Promise.all(lista.map(async u => { if (!await c.match(u)) await c.add(u).catch(() => {}); }));
+  await Promise.all(lista.map(async u => { if (!await c.match(u)) await fresco(u).then(r => c.put(u, r)).catch(() => {}); }));
 }
 
 self.addEventListener('install', e => e.waitUntil((async () => {
