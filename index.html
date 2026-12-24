@@ -421,7 +421,7 @@ function ejercicio(prefijo) {
     <div class="card"><ul>${p.claves.map(c => `<li>${c}</li>`).join('')}</ul></div>
     <div class="accion"><p>Serie ${s.hechas + 1} de ${p.sets}</p><p class="grande">${p.objetivo} ${unidad}${lado}</p>
       <div id="cuerpo"><button type="button" id="ok">${p.unidad === 'seg' ? '▶ Empezar' : '✔ Serie lista'}</button></div></div>
-    <button type="button" class="link" id="saltar">Saltar este ejercicio</button>`);
+    <button type="button" class="link" id="saltar">Saltar este ejercicio</button><button type="button" class="link" id="terminar">Terminar por hoy</button>`);
   animar();
   const rotuloVoz = () => {
     $('#voz').textContent = E.voz ? '🔊' : '🔇';
@@ -446,6 +446,7 @@ function ejercicio(prefijo) {
     }, p.porLado ? 'Primer lado' : 'Segundos');
   });
   on('saltar', () => registrar(null));
+  on('terminar', () => registrar(null, true));
   decir(`${prefijo}${p.nombre}. ${p.sets} series de ${p.objetivo} ${unidad}${lado}.`);
 }
 function descanso() {
@@ -469,13 +470,14 @@ function avisoDolor() {
     <button type="button" id="ok">Entendido, continuar</button>`);
   on('ok', () => registrar('dolor'));
 }
-function registrar(resultado) {
+// terminar = cerrar la sesión aquí: las series hechas cuentan aunque falten ejercicios.
+function registrar(resultado, terminar) {
   const s = E.enCurso;
   s.res.push({ id: Coach.MOVS[s.i].id, series: s.hechas, resultado });
-  if (s.i + 1 < Coach.MOVS.length) return paso({ i: s.i + 1, hechas: 0, fase: 'ejercicio' });
+  if (!terminar && s.i + 1 < Coach.MOVS.length) return paso({ i: s.i + 1, hechas: 0, fase: 'ejercicio' });
   const r = Coach.terminarSesion(E, s.res, hoy());
   salirSesion();
-  resumen(r);
+  if (r.xp) resumen(r); else inicio(); // sin ninguna serie no hay nada que celebrar
 }
 function resumen(r) {
   const x = Coach.xpNivel(E.xp), s = Coach.semana(E, hoy());
@@ -515,9 +517,22 @@ document.addEventListener('visibilitychange', () => {
   else if (pantalla === 'inicio') inicio(); // puede haber cambiado el día
 });
 const c = E && E.enCurso;
+const sana = c && Array.isArray(c.res) && c.i >= -1 && c.i < Coach.MOVS.length;
 if (!E) bienvenida();
-else if (c && c.fecha === hoy() && Array.isArray(c.res) && c.i >= -1 && c.i < Coach.MOVS.length) seguirSesion();
-else { delete E.enCurso; inicio(); }
+else if (sana && c.fecha === hoy()) seguirSesion();
+else {
+  // Sesión a medias de otro día: lo hecho cuenta igual, con la fecha en que se hizo.
+  // enCurso no pasa por Coach.valido, así que se aplica sobre una copia y solo se acepta
+  // si el resultado es válido: un dato dañado aquí no puede llevarse el avance guardado.
+  if (sana && c.i >= 0) try {
+    const copia = JSON.parse(JSON.stringify(E));
+    Coach.terminarSesion(copia, [...c.res, { id: Coach.MOVS[c.i].id, series: c.hechas, resultado: null }], c.fecha);
+    if (Coach.valido(copia)) E = copia;
+  } catch (_) { /* queda como estaba */ }
+  delete E.enCurso;
+  guardar();
+  inicio();
+}
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(() => {});
 </script>
 </body>
