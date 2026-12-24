@@ -744,7 +744,7 @@ function resumen(r, completa, series) {
     pausa: e => !e.zona ? `⏸️ ${titulo(e.id)}: en pausa por dolor. Coméntalo con tu médico o kinesiólogo`
       : `⏸️ ${titulo(e.id)}: también queda en pausa, porque carga ${ZONA[mov(e.id).zona]}, igual que «${titulo(e.por)}»${E.cuidado[e.id] === undefined ? `. ${vuelveCon(titulo(e.por))}` : ', y ya te había dolido antes. Coméntalo con tu médico o kinesiólogo'}`,
     max: e => `🏆 ${titulo(e.id)}: ${e.carga ? '¡dominado con este peso! La próxima vez prueba con uno mayor' : '¡dominado!'}`,
-    vuelve: e => e.zona ? `▶️ ${titulo(e.id)}: sale de la pausa, porque retomaste «${titulo(e.por)}» sin dolor. Hazlo con cuidado` : `▶️ ${titulo(e.id)}: lo retomaste sin dolor. Sigue con cuidado`,
+    vuelve: e => e.zona ? `▶️ ${titulo(e.id)}: sale de la pausa, porque retomaste «${titulo(e.por)}» sin dolor. Vuelve a tus sesiones: hazlo con cuidado` : `▶️ ${titulo(e.id)}: lo retomaste sin dolor. Sigue con cuidado`,
   };
   // Lo que les pasa a varios ejercicios el mismo día va en una sola línea por motivo; con más de 3, sin nombrarlos.
   // unidades: «repeticiones», «segundos» o «repeticiones o segundos», según los ejercicios de la línea
