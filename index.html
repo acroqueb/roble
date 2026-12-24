@@ -318,13 +318,12 @@ function inicio() {
   const entreno = E.sesiones.some(s => s.fecha === h);
   const ayer = new Date();
   ayer.setDate(ayer.getDate() - 1);
-  pintar(`<h1>Hola, ${esc(E.nombre)}</h1>${tarjetaNivel()}
+  pintar(`<h1>Hola, ${esc(E.nombre)}</h1><div id="instalar"></div>${tarjetaNivel()}
     ${entreno ? '<div class="card">✅ Hoy ya entrenaste. Descansar también te hace más fuerte.</div>'
       : E.sesiones.some(s => s.fecha === Coach.fechaLocal(ayer)) ? '<div class="card">Ayer entrenaste: lo ideal es dejar un día de descanso.</div>' : ''}
     <button type="button" id="empezar"${entreno ? ' class="sec"' : ''}>${entreno ? 'Entrenar de nuevo' : '💪 Empezar sesión'}</button>
     ${tarjetaSemana()}
-    ${Coach.testPendiente(E, h) ? '<div class="card"><h2>🎯 Toca medir tu progreso (5 minutos)</h2><button type="button" class="sec" id="medir">Medir ahora</button></div>' : ''}
-    <div id="instalar"></div>`, 'inicio');
+    ${Coach.testPendiente(E, h) ? '<div class="card"><h2>🎯 Toca medir tu progreso (5 minutos)</h2><button type="button" class="sec" id="medir">Medir ahora</button></div>' : ''}`, 'inicio');
   on('empezar', empezar);
   on('medir', () => reevaluar(inicio));
 }
