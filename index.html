@@ -50,11 +50,13 @@ textarea { min-height: 120px; font-size: 18px; }
 /* los dibujos son blancos sobre fondo transparente: la caja va oscura */
 .imagen { height: 230px; background: #1B5E20; border-radius: 16px; margin: 0 0 12px; padding: 12px; }
 .imagen img { width: 100%; height: 100%; object-fit: contain; display: block; }
+@media (max-height: 700px) { .imagen { height: 170px; } } /* teléfono chico: más lugar para leer las instrucciones sin desplazar */
 .fila { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
 .fila h2, .fila p { margin: 0; }
 .fila .voz { width: 92px; flex: none; font-size: 18px; padding: 4px; }
 .accion .fila > div { flex: 1; }
-button.dolor { width: 108px; flex: none; font-size: 18px; padding: 4px; border-color: #B3261E; color: #B3261E; }
+button.lado { width: 108px; flex: none; font-size: 18px; padding: 4px; }
+button.dolor { border-color: #B3261E; color: #B3261E; }
 .accion { position: sticky; bottom: 0; background: #F6F4EE; margin: 0 -16px; padding: 8px 16px calc(4px + env(safe-area-inset-bottom)); text-align: center; border-top: 2px solid #ddd8c8; }
 .accion p { margin: 0; }
 .paso button { width: 88px; font-size: 40px; }
@@ -75,14 +77,13 @@ nav button[aria-current] { background: #1B5E20; color: #fff; }
 <body>
 <main id="app"></main>
 <nav id="nav" hidden><div></div></nav>
-<script src="./coach.js?v=3"></script>
+<script src="./coach.js?v=4"></script>
 <script>
 'use strict';
-const ATRIBUCION = 'Ilustraciones: Workout Guide (Bryl Lim), basadas en Everkinetic y recortadas para esta app, más pictogramas propios. Licencia CC BY-SA 4.0.';
 const DESCARGO = 'Roble es una guía general de ejercicio y no reemplaza la indicación de tu médico o kinesiólogo.';
 const ALERTA = 'Si sientes dolor en el pecho, mareo o te falta el aire de forma inusual: detente y pide ayuda.';
 const KEY = 'roble.v1';
-const VERSION = 3; // igual a Coach.VERSION y al ?v= de la etiqueta de arriba: se suben juntos cuando cambia lo que la página espera de coach.js
+const VERSION = 4; // igual a Coach.VERSION y al ?v= de la etiqueta de arriba: se suben juntos cuando cambia lo que la página espera de coach.js
 // Falso si coach.js no cargó o es de otra versión (cachés a medio actualizar): ahí no se lee ni se escribe nada.
 const LISTO = typeof Coach !== 'undefined' && Coach.VERSION === VERSION;
 const $ = q => document.querySelector(q);
@@ -203,7 +204,8 @@ function pintar(html, tab) {
   window.scrollTo(0, 0);
 }
 const on = (id, f) => { const el = document.getElementById(id); if (el) el.onclick = f; };
-const caja = frames => frames ? `<div class="imagen"><img data-frames="${frames.join(' ')}" src="${frames[0]}" alt="Dibujo del ejercicio" onerror="this.parentNode.hidden=true"></div>` : '';
+// Sin animación (el teléfono pide menos movimiento) queda fijo el último cuadro: el que muestra hasta dónde llega el movimiento.
+const caja = frames => frames ? `<div class="imagen"><img data-frames="${frames.join(' ')}" src="${frames[quieto() ? frames.length - 1 : 0]}" alt="Dibujo del ejercicio" onerror="this.parentNode.hidden=true"></div>` : '';
 function animar() {
   const imgs = [...document.querySelectorAll('img[data-frames]')].map(el => ({ el, f: el.dataset.frames.split(' ') }));
   imgs.forEach(x => x.f.forEach(src => { new Image().src = src; }));
@@ -256,17 +258,30 @@ function equipamiento(nombre) {
 
 function evaluar(alTerminar, salir) {
   const t = { silla: null, pared: null, equilibrio: null };
-  const marco = (n, titulo, texto, cuerpo, clave, seguir) => {
-    pintar(`<p class="suave">Evaluación · prueba ${n} de 3</p><h1>${titulo}</h1><div class="card"><p>${texto}</p></div>
-      <div id="cuerpo" class="centro">${cuerpo}</div>
-      <button type="button" class="link" id="no">No puedo hacer esta prueba</button>
-      <p class="suave centro">${salir ? 'Si no puedes hacerla, la saltamos.' : 'Si no puedes hacerla, no importa: partes con la versión más suave.'}</p>
+  // esta: la función que pinta esta misma prueba, para volver a ella desde la confirmación de «No puedo»
+  const marco = (n, titulo, img, texto, cuerpo, clave, seguir, esta) => {
+    pintar(`<p class="suave">Evaluación · prueba ${n} de 3</p><h1>${titulo}</h1>${caja(Coach.frames(img))}<div class="card"><p>${texto}</p></div>
+      <div class="accion"><div class="fila"><button type="button" class="sec lado" id="no" aria-label="No puedo hacer esta prueba">No<br>puedo</button><div id="cuerpo">${cuerpo}</div></div></div>
+      <p class="suave centro" id="pista">${salir ? 'Si te duele o no puedes hacerla, toca «No puedo» y la saltamos.' : 'Si te duele o no puedes hacerla, toca «No puedo»: no importa, partes con la versión más suave.'}</p>
       ${salir ? '<button type="button" class="link" id="salir">Salir sin guardar</button>' : ''}`);
-    on('no', () => { t[clave] = null; seguir(); });
+    animar();
+    // «No puedo» se confirma (un toque por error no se lleva la prueba) en la misma pantalla, no con un diálogo del navegador:
+    // tres diálogos seguidos hacen que Chrome ofrezca bloquearlos, y con eso el botón dejaría de responder.
+    on('no', () => {
+      parar(); // si corría el reloj de la prueba, se detiene
+      sinNo();
+      $('#cuerpo').innerHTML = `<p class="grande">¿Saltamos esta prueba?</p><p>${salir ? 'Queda sin medir esta vez.' : 'No importa: en ese ejercicio partes con la versión más suave.'}</p>
+        <button type="button" id="si">Sí, saltarla</button><button type="button" class="sec" id="hacerla">No, quiero hacerla</button>`;
+      on('si', () => { t[clave] = null; seguir(); });
+      on('hacerla', esta);
+    });
     on('salir', salir);
   };
+  // «No puedo» (y la frase que lo explica) se van cuando ya no corresponden.
+  const sinNo = () => { $('#no').hidden = true; $('#pista').hidden = true; };
   const contador = (clave, max, pregunta, seguir) => {
     let v = 0;
+    sinNo(); // la prueba ya se hizo: el contador ocupa todo el ancho
     $('#cuerpo').innerHTML = `<p class="grande">${pregunta}</p><div class="fila paso"><button type="button" id="menos" aria-label="Restar uno">−</button><output class="enorme" id="val">0</output><button type="button" id="mas" aria-label="Sumar uno">+</button></div><button type="button" id="ok">Guardar y seguir</button>`;
     const mover = d => { v = Math.min(max, Math.max(0, v + d)); $('#val').textContent = v; };
     on('menos', () => mover(-1));
@@ -274,18 +289,20 @@ function evaluar(alTerminar, salir) {
     on('ok', () => { t[clave] = v; seguir(); });
   };
   const silla = () => {
-    marco(1, 'Pararse de la silla, 30 segundos', 'Silla firme contra la pared. Brazos cruzados sobre el pecho. Cuenta cuántas veces te paras por completo.',
-      '<button type="button" id="ir">Empezar 30 segundos</button>', 'silla', pared);
+    marco(1, 'Pararse de la silla, 30 segundos', 'pararse-silla', 'Silla firme contra la pared. Siéntate con los brazos cruzados sobre el pecho. Párate del todo y vuelve a sentarte, todas las veces que puedas en 30 segundos. Cuéntalas.',
+      '<button type="button" id="ir">Empezar 30 segundos</button>', 'silla', pared, silla);
     on('ir', () => cronometrar($('#cuerpo'), 30, () => contador('silla', 60, '¿Cuántas veces te paraste?', pared)));
   };
   const pared = () => {
-    marco(2, 'Flexiones en la pared', 'Haz todas las que puedas con buena técnica, sin apurarte. Detente cuando pierdas la forma (máximo 30).', '', 'pared', equilibrio);
-    contador('pared', 30, '¿Cuántas hiciste?', equilibrio);
+    // La barra fija parte con una sola fila de botones: en un teléfono chico no debe tapar las instrucciones.
+    marco(2, 'Flexiones en la pared', Coach.MOVS.find(m => m.id === 'empuje').niveles[0].img, 'De pie frente a una pared, a un paso de distancia, con las manos apoyadas a la altura del pecho. Acerca el pecho a la pared y empuja. Haz todas las que puedas sin apurarte y detente cuando ya no salgan bien (máximo 30). Cuéntalas.',
+      '<button type="button" id="ir">✔ Ya las hice</button>', 'pared', equilibrio, pared);
+    on('ir', () => contador('pared', 30, '¿Cuántas hiciste?', equilibrio));
   };
   const equilibrio = () => {
     const fin = () => alTerminar(t);
-    marco(3, 'Equilibrio en un pie', 'Ponte junto a un mesón firme. Levanta un pie y mide cuánto aguantas sin afirmarte ni bajar el pie (máximo 30 segundos).',
-      '<div class="enorme" id="seg">0</div><p>segundos</p><button type="button" id="ir">▶ Empezar</button>', 'equilibrio', fin);
+    marco(3, 'Equilibrio en un pie', ['un-pie'], 'Deja el teléfono sobre un mesón firme y párate al lado, para afirmarte si pierdes el equilibrio. Toca «Empezar», levanta el pie que quieras y aguanta sin afirmarte. Cuando bajes el pie o te afirmes, toca «Parar». Máximo 30 segundos.',
+      '<button type="button" id="ir">▶ Empezar</button>', 'equilibrio', fin, equilibrio);
     on('ir', () => {
       const t0 = Date.now();
       const listo = s => {
@@ -295,6 +312,8 @@ function evaluar(alTerminar, salir) {
         on('otra', equilibrio);
       };
       const b = $('#ir');
+      sinNo(); // mientras está en un pie, «Parar» queda solo: nada que tocar por error
+      b.insertAdjacentHTML('beforebegin', '<div class="enorme" id="seg">0</div><p>segundos</p>');
       b.textContent = '⏹ Parar';
       b.onclick = () => listo(Math.min(30, Math.floor((Date.now() - t0) / 1000)));
       cuenta(() => t0 + 30000, resta => { $('#seg').textContent = 30 - resta; }, () => { bip(); vibrar(); listo(30); });
@@ -315,9 +334,12 @@ function cronometrar(el, seg, alFin, titulo = 'Segundos', prep = 3) {
 }
 
 function puntoDePartida(r) {
-  pintar(`<h1>Tu punto de partida</h1><div class="card">${Coach.plan(E).map(p => `<p><strong>${p.titulo}:</strong> ${p.nombre}</p>`).join('')}</div>
-    <p class="centro grande">⭐ +${r.xp} puntos</p>${fichasLogro(r.logros)}<p class="centro">🌱 Con la evaluación tu semilla ya brotó. Con cada sesión ganas puntos y tu árbol sigue creciendo, hasta ser un Roble.</p>
-    <button type="button" id="ok">Ir al inicio</button>`);
+  const algunos = Coach.recomendados(E).length < Coach.plan(E).length;
+  pintar(`<h1>Tu punto de partida</h1><p class="centro grande">⭐ +${r.xp} puntos</p>${fichasLogro(r.logros)}
+    <p class="centro">🌱 Con la evaluación tu semilla ya brotó. Con cada sesión ganas puntos y tu árbol sigue creciendo, hasta ser un Roble.</p>
+    <div class="card"><h2>Tus ejercicios</h2><p class="suave">Cada ejercicio tiene etapas, de la más suave a la más exigente. Según tu evaluación, partes en estas.${algunos ? ' En cada sesión haces solo algunos.' : ''}</p>
+      ${Coach.plan(E).map(p => `<p><strong>${p.titulo}:</strong> ${p.nombre}<br><span class="suave">Etapa ${p.lvl + 1} de ${p.totalNiveles}</span></p>`).join('')}</div>
+    <div class="accion"><button type="button" id="ok">Ir al inicio</button></div>`);
   on('ok', inicio);
 }
 
@@ -360,7 +382,7 @@ function tarjetaSemana() {
     <p>${s.hechas > s.meta ? `${s.hechas} sesiones: ¡más que la meta!` : `${s.hechas} de ${s.meta} sesiones`}${E.bici ? ` · ${plural(s.salidas, 'salida', 'salidas')} en bici` : ''}</p>
     ${s.racha ? `<p class="grande">🔥 ${plural(s.racha, 'semana seguida', 'semanas seguidas')} entrenando</p>`
       : s.mejor ? `<p class="suave">Tu récord: ${plural(s.mejor, 'semana seguida', 'semanas seguidas')}. Esta semana empieza una nueva.</p>` : ''}
-    <p class="suave">La meta son 3 sesiones por semana. Con 2 ya cuenta para tus semanas seguidas.</p></div>`;
+    <p class="suave">La meta son 3 sesiones por semana. Con 2 sesiones ya cuenta para tus semanas seguidas.</p></div>`;
 }
 function tarjetaProximo() {
   const p = Coach.proximoLogro(E, hoy());
@@ -427,7 +449,7 @@ function inicio(aviso) {
   const ultima = E.sesiones.map(s => s.fecha).sort().pop();
   const vuelta = Coach.retomar(E, h); // tras 14 días la sesión parte más suave: se aplica al abrir, así Inicio y Progreso ya lo muestran
   if (vuelta) guardar();
-  const rec = Coach.recomendados(E, h);
+  const rec = Coach.recomendados(E, h), enPausa = Coach.plan(E).filter(p => p.pausa), propias = enPausa.filter(p => !p.pausaPorZona).map(p => p.titulo);
   pintar(`<h1>Hola, ${esc(E.nombre)}</h1><div id="instalar"></div>
     ${typeof aviso === 'string' ? `<div class="card">${aviso}</div>` : ''}
     ${E.novedades ? '<div class="card centro"><h2>🆕 Roble tiene novedades</h2><button type="button" class="sec" id="ver-novedades">Ver novedades</button></div>' : ''}
@@ -438,6 +460,8 @@ function inicio(aviso) {
       : ayer ? `<div class="card">Ayer entrenaste: hoy tus músculos descansan. Buen día para ${E.bici ? 'una vuelta suave en bici o una caminata' : 'una caminata'}.</div>` : ''}
     <button type="button" id="empezar"${entreno || ayer ? ' class="sec"' : ''}>${entreno ? 'Entrenar de nuevo' : '💪 Empezar sesión'}</button>
     ${rec.length ? `<p class="suave centro">${plural(rec.length, 'ejercicio', 'ejercicios')} · unos ${Coach.minutos(E, rec)} minutos</p>` : ''}
+    ${propias.length ? `<div class="card">⏸️ En pausa por dolor: <strong>${propias.join(', ')}</strong>. Coméntalo con tu médico o kinesiólogo antes de retomarlo.</div>` : ''}
+    ${enPausa.filter(p => p.pausaPorZona).map(p => `<div class="card">⏸️ En pausa por precaución: <strong>${p.titulo}</strong> (${igualQue(p)}). ${vuelveCon(p.parecido)}.</div>`).join('')}
     ${tarjetaSemana()}${tarjetaProximo()}${tarjetaBici()}<div id="ayuda-instalar"></div>`, 'inicio');
   on('empezar', hoyToca);
   on('salida', anotarSalida);
@@ -462,24 +486,23 @@ function progreso() {
   const historia = [plural(t.sesiones, 'sesión', 'sesiones'), plural(t.series, 'serie', 'series'),
     ...(E.bici ? [plural(E.salidas.length, 'salida', 'salidas') + ' en bici'] : []),
     ...(mejor ? ['récord: ' + plural(mejor, 'semana seguida', 'semanas seguidas')] : [])].join(' · ');
-  const credito = ATRIBUCION.replace('CC BY-SA 4.0', '<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener">$&</a>');
   pintar(`<h1>Progreso</h1>
-    <div class="card"><h2>Evaluaciones</h2>${ultimo ? comparar(E.tests[0], ultimo) + `<p class="suave">Última: ${dmy(ultimo.fecha)}</p>` : ''}
+    <div class="card"><h2>Evaluaciones</h2><p class="suave">Tres pruebas para medir cuánto mejoras. Conviene repetirlas cada 4 semanas.</p>${ultimo ? comparar(E.tests[0], ultimo) + `<p class="suave">Última: ${dmy(ultimo.fecha)}</p>` : ''}
       <button type="button" class="sec" id="medir">Repetir evaluación</button></div>
-    <div class="card"><h2>Tu próxima sesión</h2><p class="suave">Se ajusta sola según cómo te va.</p>${Coach.plan(E).map(p => `<p><strong>${p.titulo}</strong> · Etapa ${p.lvl + 1} de ${p.totalNiveles}<br>${p.nombre}<br>${dosis(p)}${p.pausa ? '<br>⏸️ En pausa por dolor' : ''}</p>`).join('')}</div>
     <div class="card"><h2>Tu historia</h2><p>${E.creado ? `Desde el ${esc(dmy(String(E.creado)))}: ` : ''}${historia}</p></div>
     <div class="card"><label class="check"><input type="checkbox" id="voz"${E.voz ? ' checked' : ''}><span>Voz del entrenador (lee en voz alta cada ejercicio)</span></label></div>
     <div class="card" id="equipo"><h2>Mi equipo</h2>${casillas(tengo)}<p class="suave">Con más equipo, tu entrenador suma ejercicios.</p></div>
-    <div class="card"><h2>Respaldo</h2><p class="suave">Un respaldo es un texto con todo tu avance. Toca el botón y envíatelo a ti mismo o a un familiar (por WhatsApp o correo). Si cambias de teléfono, lo pegas aquí abajo y recuperas todo.</p><button type="button" class="sec" id="respaldar">Guardar respaldo</button><p id="aviso" role="status"></p>
+    <div class="card"><h2>Tu próxima sesión</h2><p class="suave">Se ajusta sola según cómo te va. Si pasas dos semanas o más sin entrenar, parte más suave.</p>${Coach.plan(E).map(p => `<p><strong>${p.titulo}</strong> · Etapa ${p.lvl + 1} de ${p.totalNiveles}<br>${p.nombre}<br>${dosis(p)}${p.pausa ? `<br>⏸️ En pausa ${p.pausaPorZona ? `por precaución (${igualQue(p)})` : 'por dolor'}` : ''}</p>`).join('')}</div>
+    <div class="card"><h2>Respaldo de tu avance</h2><p class="suave">Un respaldo es un texto con todo tu avance. Toca el botón y envíatelo a ti mismo o a un familiar (por WhatsApp o correo). Si cambias de teléfono, lo pegas aquí abajo y recuperas todo.</p><button type="button" class="sec" id="respaldar">Guardar respaldo</button><p id="aviso" role="status"></p>
       <label for="pegado">Pega aquí un respaldo</label><textarea id="pegado"></textarea>
       <button type="button" class="sec" id="restaurar">Restaurar respaldo</button></div>
-    <p class="suave">${DESCARGO}</p><p class="suave">${credito}</p>`, 'progreso');
+    <p class="suave">${DESCARGO}</p>`, 'progreso');
   on('medir', () => reevaluar(progreso));
   $('#voz').onchange = ev => { E.voz = ev.target.checked; guardar(); };
   EQUIPO.forEach(([k]) => { $('#eq-' + k).onchange = ev => {
     guardarEquipo(k, ev.target.checked);
     guardar();
-    // la lista de arriba cambia de largo: la tarjeta tocada se queda donde estaba
+    // pintar vuelve al tope de la pantalla: la tarjeta tocada se queda donde estaba
     const antes = $('#equipo').getBoundingClientRect().top;
     progreso();
     window.scrollBy(0, $('#equipo').getBoundingClientRect().top - antes);
@@ -488,8 +511,13 @@ function progreso() {
     const text = JSON.stringify(E);
     const aviso = m => { $('#aviso').textContent = m; };
     try {
-      if (navigator.share) { await navigator.share({ text }); aviso('Listo. Guarda ese mensaje: con él recuperas tu avance.'); return; }
-    } catch (err) { if (err.name === 'AbortError') return; }
+      if (navigator.share) {
+        aviso('Elige a quién enviárselo…'); // que el botón responda aunque el menú de compartir tarde en abrir
+        await navigator.share({ text });
+        aviso('Listo. Guarda ese mensaje: con él recuperas tu avance.');
+        return;
+      }
+    } catch (err) { if (err.name === 'AbortError') { aviso(''); return; } }
     try {
       await navigator.clipboard.writeText(text);
       aviso('Respaldo copiado. Pégalo en un mensaje o en una nota para guardarlo.');
@@ -531,26 +559,49 @@ function logros() {
 // E.enCurso = { fecha, ids (ejercicios de esta sesión), i (-1 = calentamiento), hechas, res, fase, fin }
 const dosis = p => `${plural(p.sets, 'serie', 'series')} de ${p.unidad === 'seg' ? plural(p.objetivo, 'segundo', 'segundos') : plural(p.objetivo, 'repetición', 'repeticiones')}${p.porLado ? ' por lado' : ''}`;
 const actual = () => Coach.plan(E).find(p => p.id === E.enCurso.ids[E.enCurso.i]);
-const SUAVE = { 1: 'Hoy partimos con menos repeticiones. En un par de sesiones vas a estar donde ibas.',
-  2: 'Hoy partimos más suave: 2 series, menos repeticiones y solo los ejercicios esenciales. Volvemos a subir de a poco.',
-  3: 'Fue una pausa larga: hoy partimos una etapa más abajo, con 2 series y solo los ejercicios esenciales. El cuerpo se acuerda: vas a recuperar rápido.' };
+// La articulación que comparten dos ejercicios (zona en coach.js), como se le dice al usuario.
+const ZONA = { rodilla: 'las rodillas', hombro: 'los hombros' };
+const igualQue = p => `carga ${ZONA[p.zona]}, igual que «${p.parecido}»`;
+// «pocas», sin comparar con la última vez: quien ya iba en la cantidad más baja de su etapa hace hoy lo mismo.
+const SUAVE = { 1: 'Después de una pausa conviene partir más suave: hoy cada serie tiene pocas repeticiones o segundos. En pocas sesiones vas a estar donde ibas.',
+  2: 'Después de una pausa así conviene partir más suave: hoy son 2 series con pocas repeticiones o segundos, y solo los ejercicios esenciales. Volvemos a subir de a poco.',
+  3: 'Fue una pausa larga: hoy partimos con 2 series y pocas repeticiones o segundos, solo los ejercicios esenciales y, donde habías avanzado, una etapa más abajo. El cuerpo se acuerda: vas a recuperar rápido.' };
+// Lo mismo en el resumen y en Inicio: el que queda en pausa solo por acompañar al de su articulación vuelve con él.
+const vuelveCon = x => `Vuelve cuando retomes «${x}» sin dolor, o antes si lo marcas en tu sesión y no te molesta`;
 function hoyToca() {
   const vuelta = Coach.retomar(E, hoy());
   guardar();
-  const rec = Coach.recomendados(E, hoy());
-  const etiqueta = p => p.pausa ? '<br><em data-pausa></em>' : p.extra && !rec.includes(p.id) ? '<br><em>extra · márcalo si hoy quieres hacer más</em>' : '';
+  const rec = Coach.recomendados(E, hoy()), fichas = Coach.plan(E);
+  // los ejercicios extra se turnan de a dos (se dice en cuántas sesiones vuelve cada uno); al volver de una pausa larga no toca ninguno
+  const turno = id => {
+    const j = [1, 2, 3].find(k => Coach.extrasDeHoy({ ...E, sesiones: Array(E.sesiones.length + k).fill(0) }).includes(id));
+    return j ? `: vuelve ${j === 1 ? 'en la próxima sesión' : `en ${j} sesiones`}` : '';
+  };
+  // el texto de los que están en pausa (data-pausa) depende de si se marcan: lo pone rotulo(), que también quita
+  // «Hoy no toca» (data-turno) al marcar el ejercicio. El motivo del turno se dice una vez, arriba de la lista.
+  // A uno que hoy no toca y además comparte articulación con uno que dolió no se le invita a hacerlo igual.
+  const noToca = p => p.extra && !p.pausa && !rec.includes(p.id), porTurno = !(vuelta && vuelta.grado >= 2) && fichas.some(noToca);
+  const etiqueta = p => p.pausa ? '<br><em data-pausa></em>'
+    : (noToca(p) ? `<em data-turno><br>Hoy no toca${porTurno ? turno(p.id) : ''}${p.parecido ? '' : ' · márcalo si quieres hacerlo igual'}</em>` : '') +
+      (p.parecido && !p.cuidado ? `<br><em>⚠️ Con cuidado: te dolió «${p.parecido}», que también carga ${ZONA[p.zona]}</em>` : '');
   pintar(`<h1>Tu sesión de hoy</h1>
     ${vuelta ? `<div class="card">👋 Pasaron ${vuelta.dias} días desde tu última sesión. ${SUAVE[vuelta.grado] || SUAVE[2]}</div>` : ''}
     ${E.sesiones.length ? '' : '<div class="card">ℹ️ «2 series de 8 repeticiones» quiere decir: haces 8 repeticiones seguidas, descansas un minuto y haces otras 8.<br>Cada ejercicio tiene etapas, de la más suave a la más exigente: tu entrenador te sube cuando estés listo.</div>'}
-    <p>Esto recomienda tu entrenador para hoy. Puedes quitar o sumar ejercicios.</p>
-    ${Coach.plan(E).map(p => `<label class="card check ejer"><input type="checkbox" value="${p.id}"${rec.includes(p.id) ? ' checked' : ''}><span><strong>${p.titulo}</strong><br>${p.nombre}<br>${dosis(p)}${etiqueta(p)}</span></label>`).join('')}
-    <div class="accion"><button type="button" id="ok"></button><p class="suave" id="nota"></p></div><button type="button" class="link" id="volver">Volver al inicio</button>`);
+    <p>Esto recomienda tu entrenador para hoy, según ${E.sesiones.length ? 'cómo te fue la vez anterior' : 'tu evaluación'}. Puedes quitar o sumar ejercicios: con 3 o más ya cuenta como sesión de la semana.${porTurno ? ' Para que la sesión no se alargue, algunos no tocan hoy: vuelven en las próximas sesiones.' : ''}</p>
+    ${fichas.map(p => `<label class="card check ejer"><input type="checkbox" value="${p.id}"${rec.includes(p.id) ? ' checked' : ''}><span><strong>${p.titulo}</strong><br>${p.nombre}<br>${dosis(p)}${etiqueta(p)}</span></label>`).join('')}
+    <div class="accion"><p class="suave" id="nota"></p><button type="button" id="ok"></button></div><button type="button" class="link" id="volver">Volver al inicio</button>`);
   const casilla = [...document.querySelectorAll('.ejer input')];
   const marcados = () => casilla.filter(x => x.checked).map(x => x.value);
   const rotulo = () => {
     casilla.forEach(x => {
+      const turnoEm = x.parentNode.querySelector('[data-turno]');
+      if (turnoEm) turnoEm.hidden = x.checked;
       const em = x.parentNode.querySelector('[data-pausa]');
-      if (em) em.textContent = x.checked ? '▶️ Lo retomas hoy, con cuidado. Si vuelve a doler, detente.' : '⏸️ En pausa porque te dolió. Si ya no duele, márcalo para retomarlo.';
+      if (!em) return;
+      const p = fichas.find(q => q.id === x.value);
+      em.textContent = p.pausaPorZona // en pausa solo por acompañar al otro de su articulación, sin dolor propio
+        ? (x.checked ? '▶️ Lo haces hoy, con cuidado. Si molesta, toca «Me duele».' : `⏸️ En pausa por precaución: te dolió «${p.parecido}» y este ejercicio también carga ${ZONA[p.zona]}. Si no te molesta, márcalo para hacerlo.`)
+        : (x.checked ? '▶️ Lo retomas hoy. Hazlo solo si ya no duele y tu médico o kinesiólogo te dio el visto bueno; si vuelve a doler, detente.' : '⏸️ En pausa porque te dolió. Si ya no duele y tu médico o kinesiólogo te dio el visto bueno, márcalo para retomarlo.');
     });
     const ids = marcados();
     $('#ok').disabled = !ids.length;
@@ -600,11 +651,14 @@ function ejercicio(prefijo) {
   const lado = p.porLado ? ' por lado' : '';
   pintar(`<div class="fila"><p class="suave">Ejercicio ${s.i + 1} de ${s.ids.length} · ${p.titulo}</p><button type="button" class="sec voz" id="voz"></button></div>
     <h1>${p.nombre}</h1><p class="suave">Etapa ${p.lvl + 1} de ${p.totalNiveles}</p>
-    ${p.cuidado ? '<div class="card">⚠️ La última vez este ejercicio te dolió. Hazlo con cuidado y, si vuelve a doler, detente.</div>' : ''}
+    ${p.pausa && !p.pausaPorZona ? '<div class="card">⚠️ Este ejercicio estaba en pausa porque te dolió. Hazlo solo si ya no duele y tu médico o kinesiólogo te dio el visto bueno. Si vuelve a doler, detente y toca «Me duele».</div>'
+      : p.cuidado ? '<div class="card">⚠️ La última vez este ejercicio te dolió. Hazlo con cuidado y, si vuelve a doler, detente y toca «Me duele».</div>' : ''}
+    ${p.suave ? '<div class="card">↩️ Esta es una versión más suave, porque la anterior te dolió. Cuando te salga bien y sin dolor, tu entrenador te vuelve a subir.</div>' : ''}
+    ${p.parecido && !p.cuidado && !p.suave ? `<div class="card">⚠️ Hace poco te dolió «${p.parecido}», que también carga ${ZONA[p.zona]}. Haz este con cuidado, o sáltalo por hoy. Si molesta, toca «Me duele».</div>` : ''}
     ${p.masPeso ? '<div class="card">🏋️ Ya dominas este ejercicio con el peso que usabas. Hoy prueba con uno mayor y haz las repeticiones que salgan bien. Si no tienes uno mayor, sigue con el mismo.</div>' : ''}${caja(p.img)}${p.unidad === 'seg' && p.img && p.img.length === 1 ? '<p class="suave centro">Mantén esta posición</p>' : ''}
     <div class="card"><ul>${p.claves.map(c => `<li>${c}</li>`).join('')}</ul></div>${p.bici ? `<p>🚵 Para la bici: ${p.bici}</p>` : ''}
     <div class="accion"><p>Serie ${s.hechas + 1} de ${p.sets}</p><p class="grande">${p.objetivo} ${unidad}${lado}</p>
-      <div class="fila"><button type="button" class="sec dolor" id="duele">⚠️<br>Me duele</button><div id="cuerpo"><button type="button" id="ok">${p.unidad === 'seg' ? '▶ Empezar' : '✔ Serie lista'}</button></div></div></div>
+      <div class="fila"><button type="button" class="sec lado dolor" id="duele">⚠️<br>Me duele</button><div id="cuerpo"><button type="button" id="ok">${p.unidad === 'seg' ? '▶ Empezar' : '✔ Serie lista'}</button></div></div></div>
     <button type="button" class="link" id="saltar">Saltar este ejercicio</button><button type="button" class="link" id="terminar">Terminar por hoy</button>`);
   animar();
   const rotuloVoz = () => {
@@ -620,7 +674,7 @@ function ejercicio(prefijo) {
   on('ok', () => {
     if (p.unidad !== 'seg') return lista();
     const el = $('#cuerpo');
-    $('#saltar').textContent = 'Detener';
+    $('#saltar').textContent = 'Detener (esta serie no cuenta)';
     $('.accion').append($('#saltar')); // a la vista mientras corre el reloj
     on('saltar', () => ejercicio(''));
     cronometrar(el, p.objetivo, !p.porLado ? lista : () => {
@@ -648,14 +702,17 @@ function comoEstuvo() {
   const p = actual();
   pintar(`<p class="suave">${p.titulo}: ${p.nombre}</p><h1>¿Cómo estuvo?</h1>
     ${[['facil', '😀 Fácil: me sobraba mucho'], ['bien', '🙂 Bien: exigente pero cómodo'], ['dificil', '😤 Difícil: llegué justo'], ['nopude', '😓 No pude terminar'], ['dolor', '⚠️ Sentí dolor, no solo cansancio']]
-      .map(([id, t]) => `<button type="button" class="opcion${id === 'dolor' ? ' peligro' : ''}" data-r="${id}">${t}</button>`).join('')}`);
+      .map(([id, t]) => `<button type="button" class="opcion${id === 'dolor' ? ' peligro' : ''}" data-r="${id}">${t}</button>`).join('')}
+    <p class="suave">Con tu respuesta, tu entrenador arma la próxima sesión: con «Fácil» sube más rápido, con «Bien» sube un poco, con «Difícil» se mantiene y con «No pude» baja.</p>`);
   document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => b.dataset.r === 'dolor' ? paso({ fase: 'dolor' }) : registrar(b.dataset.r));
 }
 function avisoDolor() {
   const p = actual(), ultimo = E.enCurso.i + 1 >= E.enCurso.ids.length;
   const pausa = Coach.dolorPausa(E, p.id);
-  const texto = !pausa ? 'El dolor en una articulación no es normal. La próxima vez vas a hacer una versión más suave de este ejercicio. Si vuelve a doler, lo dejamos en pausa.'
-    : `${p.lvl === 0 ? 'El dolor en una articulación no es normal, y esta ya es la versión más suave de este ejercicio.' : 'El dolor en una articulación no es normal, y este ejercicio ya te dolió antes.'} No va a aparecer en tus sesiones hasta que tú lo decidas. Cuéntale a tu médico o kinesiólogo qué movimiento te duele. Cuando te den el visto bueno, lo retomas marcando su casilla en «Tu sesión de hoy».`;
+  const texto = !pausa ? 'El dolor en una articulación no es normal: deja este ejercicio por hoy. La próxima vez vas a hacer una versión más suave. Si vuelve a doler, lo dejamos en pausa.'
+    : p.pausa ? 'Este ejercicio estaba en pausa y hoy dolió: no es para seguir probando. Queda en pausa. No lo retomes hasta que tu médico o kinesiólogo vea qué movimiento te duele y te dé el visto bueno.'
+    : `El dolor en una articulación no es normal, y ${p.lvl === 0 ? 'esta ya es la versión más suave de este ejercicio'
+      : !E.dolor[p.id] && p.parecido ? `ya te dolió «${p.parecido}», que también carga ${ZONA[p.zona]}` : 'este ejercicio ya te dolió antes'}. Déjalo por hoy: va a quedar sin marcar en «Tu sesión de hoy» hasta que tú lo decidas. Cuéntale a tu médico o kinesiólogo qué movimiento te duele. Cuando te den el visto bueno, lo retomas marcando su casilla.`;
   pintar(`<h1>⚠️ ${pausa ? 'Dejemos este ejercicio en pausa' : 'Cuida esa articulación'}</h1><div class="card"><p>${texto}</p></div><div class="card">⚠️ ${ALERTA}</div>
     <button type="button" id="ok">Entendido, continuar</button>${ultimo ? '' : '<button type="button" class="sec" id="terminar">Terminar por hoy</button>'}
     <button type="button" class="link" id="volver">Me equivoqué: no era dolor</button>`);
@@ -678,14 +735,31 @@ function registrar(resultado, terminar) {
 const FRASES_BICI = ['Cada sesión es fuerza para la próxima subida.', 'Piernas y tronco más firmes: la bici se va a sentir más liviana.', 'Hoy sumaste fuerza. ¿Cuándo es la próxima salida en bici?'];
 function resumen(r, completa, series) {
   const x = Coach.xpNivel(E.xp), s = Coach.semana(E, hoy()), t = Coach.totales(E);
-  const titulo = id => Coach.MOVS.find(m => m.id === id).titulo;
+  const mov = id => Coach.MOVS.find(m => m.id === id), titulo = id => mov(id).titulo;
   const linea = {
     sube: e => `⬆️ ${titulo(e.id)}: subes de etapa. Ahora: «${e.nombre}»`,
     casi: e => `⏫ ${titulo(e.id)}: vas muy bien. Si la próxima vez te va igual, subes de etapa`,
     baja: e => e.causa === 'dolor' ? `↩️ ${titulo(e.id)}: como te dolió, volvemos a «${e.nombre}»` : `↩️ ${titulo(e.id)}: volvemos a «${e.nombre}» para hacerlo bien`,
-    pausa: e => `⏸️ ${titulo(e.id)}: en pausa por dolor. Coméntalo con tu médico o kinesiólogo`,
+    // con zona: es el otro ejercicio de la articulación (e.por), que hoy quedó en pausa por dolor o se retomó sin dolor
+    pausa: e => !e.zona ? `⏸️ ${titulo(e.id)}: en pausa por dolor. Coméntalo con tu médico o kinesiólogo`
+      : `⏸️ ${titulo(e.id)}: también queda en pausa, porque carga ${ZONA[mov(e.id).zona]}, igual que «${titulo(e.por)}»${E.cuidado[e.id] === undefined ? `. ${vuelveCon(titulo(e.por))}` : ', y ya te había dolido antes. Coméntalo con tu médico o kinesiólogo'}`,
     max: e => `🏆 ${titulo(e.id)}: ${e.carga ? '¡dominado con este peso! La próxima vez prueba con uno mayor' : '¡dominado!'}`,
+    vuelve: e => e.zona ? `▶️ ${titulo(e.id)}: sale de la pausa, porque retomaste «${titulo(e.por)}» sin dolor. Hazlo con cuidado` : `▶️ ${titulo(e.id)}: lo retomaste sin dolor. Sigue con cuidado`,
   };
+  // Lo que les pasa a varios ejercicios el mismo día va en una sola línea por motivo; con más de 3, sin nombrarlos.
+  // unidades: «repeticiones», «segundos» o «repeticiones o segundos», según los ejercicios de la línea
+  const unidades = (a, f) => [...new Set(a.map(e => f(e, mov(e.id).unidad === 'seg')))].join(' o ');
+  // cuánto sube: «2 repeticiones más», o «2 repeticiones o 10 segundos más en cada uno» si son varios
+  const cuanto = a => `${unidades(a, (e, seg) => seg ? plural(e.cuanto, 'segundo', 'segundos') : plural(e.cuanto, 'repetición', 'repeticiones'))} más${a.length > 1 ? ' en cada uno' : ''}`;
+  const VARIOS = [['series', '➕', a => `ya dominas las 2 series. La próxima vez haces 3 series, cada una con menos ${unidades(a, (e, seg) => seg ? 'segundos' : 'repeticiones')}`],
+    ['mas2', '🚀', a => `te resultó fácil. La próxima vez, ${cuanto(a)}`],
+    ['mas', '📈', a => `te fue bien. La próxima vez, ${cuanto(a)}`],
+    ['menos', '↘️', () => 'la próxima vez, un poco menos, para que salga completo']];
+  const juntos = VARIOS.map(([ev, emoji, texto]) => {
+    const a = r.eventos.filter(e => e.evento === ev);
+    return a.length ? `<p>${emoji} ${a.length > 3 ? `${a.length} ejercicios` : a.map(e => titulo(e.id)).join(', ')}: ${texto(a)}</p>` : '';
+  }).join('');
+  const otros = r.eventos.filter(e => linea[e.evento]);
   const subio = r.eventos.filter(e => e.evento === 'sube').length;
   const desglose = [`${plural(series, 'serie', 'series')} × 10`, ...(r.corta ? [] : ['50 por la sesión']), ...(subio ? [`${30 * subio} por subir de etapa`] : [])].join(' + ');
   const bajada = completa ? '' : `<p>Hiciste ${plural(series, 'serie', 'series')}. ${r.corta ? 'Fue una sesión corta: suma puntos, pero no cuenta como sesión de la semana (para eso se necesitan 3 ejercicios).' : 'Todo suma, y cuenta como sesión de la semana.'}</p>`;
@@ -693,7 +767,7 @@ function resumen(r, completa, series) {
   pintar(`<div class="centro"><h1>${completa ? '¡Sesión completada!' : '¡Buen trabajo!'}</h1>${bajada}<p class="grande">⭐ +${r.xp} puntos</p><p class="suave">${desglose}</p>
     ${r.nivelDespues > r.nivelAntes ? `<p class="grande">🎉 ¡Subiste a nivel ${x.nivel}: ${x.titulo}!</p>` : ''}</div>
     ${tarjetaNivel()}
-    ${r.eventos.length ? `<div class="card">${r.eventos.map(e => `<p>${linea[e.evento](e)}</p>`).join('')}</div>` : ''}
+    ${r.eventos.length ? `<div class="card"><h2>Para la próxima sesión</h2>${otros.map(e => `<p>${linea[e.evento](e)}</p>`).join('')}${juntos}</div>` : ''}
     ${fichasLogro(r.logros)}<p class="centro">Ya llevas ${llevas} en total.</p>${tarjetaProximo()}${tarjetaSemana()}${E.bici ? `<p class="centro">🚵 ${FRASES_BICI[E.sesiones.length % FRASES_BICI.length]}</p>` : ''}
     <button type="button" class="sec" id="compartir">Compartir con mi familia</button><button type="button" id="ok">Volver al inicio</button>`);
   on('ok', inicio);

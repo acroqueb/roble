@@ -1,20 +1,9 @@
-Ilustraciones de ejercicios (archivos .svg de esta carpeta)
+Dibujos de ejercicios (archivos .svg de esta carpeta)
 
-1) Dibujos de Workout Guide (todos, salvo los del punto 2)
-
-Fuente: Workout Guide, de Bryl Lim: https://github.com/bryllim/workout-guide
-Basadas en arte original de Everkinetic: https://github.com/everkinetic/data
-Licencia: Creative Commons Atribucion-CompartirIgual 4.0 Internacional (CC BY-SA 4.0)
+Todos son pictogramas propios de Roble, dibujados para esta app.
+Se publican bajo la licencia Creative Commons Atribucion-CompartirIgual 4.0 Internacional (CC BY-SA 4.0):
 https://creativecommons.org/licenses/by-sa/4.0/
 
-Cambios hechos: se renombraron los archivos (<ejercicio>/frame-N.svg paso a
-<ejercicio>-N.svg) y se recorto el margen (solo se ajusto el viewBox, con el
-width y height de la etiqueta raiz; el dibujo no cambia).
-
-2) Pictogramas propios de Roble
-
-pararse-silla-N.svg, pararse-silla-manos-N.svg, pies-juntos.svg, pies-medio-paso.svg,
-pies-en-linea.svg, un-pie.svg, sentadilla-silla-N.svg, sentadilla-pared.svg,
-sentadilla-pared-profunda.svg y remo-silla-N.svg se dibujaron para Roble; no vienen
-de Workout Guide.
-Se publican bajo la misma licencia CC BY-SA 4.0.
+Hasta la version 3, Roble uso ilustraciones de Workout Guide, de Bryl Lim
+(https://github.com/bryllim/workout-guide), basadas en arte original de Everkinetic
+(https://github.com/everkinetic/data), tambien bajo CC BY-SA 4.0. Desde la version 4 ya no se usan.

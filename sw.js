@@ -2,7 +2,7 @@
 // La página y su lógica (index.html + coach.js) se bajan JUNTAS y se guardan como una sola respuesta,
 // con coach.js incrustado. Así nunca se mezclan versiones distintas, ni con mala señal a mitad de una
 // actualización: o llega la pareja nueva completa, o se usa la pareja guardada.
-const CACHE = 'roble-v3';
+const CACHE = 'roble-v4';
 const RAIZ = new URL('./', self.location).href;
 const RESTO = ['./manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 const ETIQUETA = /<script src="\.\/coach\.js[^"]*"><\/script>/; // la de index.html, con su ?v=
@@ -24,9 +24,8 @@ async function pagina() {
   if (version(pag) !== version(js)) throw new Error('página y lógica de versiones distintas');
   const cuerpo = pag.replace(ETIQUETA, () => `<script>${js}</script>`);
   const c = await caches.open(CACHE), previa = await c.match(RAIZ);
-  const cambio = !previa || await previa.text() !== cuerpo;
-  if (cambio) await c.put(RAIZ, html(cuerpo));
-  return { res: html(cuerpo), js, cambio };
+  if (!previa || await previa.text() !== cuerpo) await c.put(RAIZ, html(cuerpo));
+  return { res: html(cuerpo), js };
 }
 // Guarda los dibujos que usa esa lógica y que todavía no están. La lista sale del coach.js recién
 // bajado (no de una copia que el navegador pueda tener vieja); una imagen rota no frena nada.
@@ -62,8 +61,9 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   if (url.href.split(/[?#]/)[0].replace(/index\.html$/, '') === RAIZ) {
     const nueva = pagina();
-    // Aunque ya se haya respondido con la copia, la descarga lenta termina, queda guardada y trae sus dibujos nuevos.
-    e.waitUntil(nueva.then(p => p.cambio && dibujos(p.js)).catch(() => {}));
+    // Aunque ya se haya respondido con la copia, la descarga lenta termina y queda guardada. En cada apertura con
+    // conexión se completan además los dibujos que falten: los nuevos, o uno que falló al instalar con mala señal.
+    e.waitUntil(nueva.then(p => dibujos(p.js)).catch(() => {}));
     return e.respondWith(conRespaldo(nueva.then(p => p.res), () => caches.match(RAIZ)));
   }
   const guardada = () => caches.match(req, { ignoreSearch: true });

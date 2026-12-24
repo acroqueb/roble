@@ -10,14 +10,25 @@ assert.deepStrictEqual(ap(1, 2, 11, 'facil'), [1, 2, 12, null]); // no pasa del 
 assert.deepStrictEqual(ap(1, 3, 12, 'facil'), [2, 2, 8, 'sube']);
 assert.deepStrictEqual(ap(4, 3, 12, 'facil'), [4, 3, 12, 'max']);
 const serie = (m, r, veces) => Array.from({ length: veces }, () => { const x = C.aplicar(m, mv, r); m = x.m; return [m.lvl, m.sets, m.reps, x.evento]; });
+// siempre «fácil»: con 2 series al tope pasa directo a la etapa siguiente, sin hacer antes las 3 series
 assert.deepStrictEqual(serie({ lvl: 0, sets: 2, reps: 8 }, 'facil', 6),
-  [[0, 2, 10, null], [0, 2, 12, null], [0, 3, 8, null], [0, 3, 10, null], [0, 3, 12, null], [1, 2, 8, 'sube']]);
-assert.deepStrictEqual(ap(0, 2, 12, 'bien'), [0, 3, 8, null]);
+  [[0, 2, 10, null], [0, 2, 12, null], [1, 2, 8, 'sube'], [1, 2, 10, null], [1, 2, 12, null], [2, 2, 8, 'sube']]);
+// ...salvo en la última etapa, si ya subieron dos ejercicios en la sesión, o si el ejercicio tiene un dolor anotado
+assert.deepStrictEqual(ap(4, 2, 12, 'facil'), [4, 3, 8, 'series']);
+assert.deepStrictEqual(C.aplicar({ lvl: 0, sets: 2, reps: 12 }, mv, 'facil', false), { m: { lvl: 0, sets: 3, reps: 8 }, evento: 'series' });
+assert.deepStrictEqual(C.aplicar({ lvl: 0, sets: 2, reps: 12 }, mv, 'facil', true, false), { m: { lvl: 0, sets: 3, reps: 8 }, evento: 'series' });
+// siempre «bien»: 5 sesiones con 2 series, 5 con 3 y recién ahí sube
+assert.deepStrictEqual(serie({ lvl: 0, sets: 2, reps: 8 }, 'bien', 10).filter(x => x[3]), [[0, 3, 8, 'series'], [1, 2, 8, 'sube']]);
+assert.deepStrictEqual(ap(0, 2, 12, 'bien'), [0, 3, 8, 'series']); // pasar de 2 a 3 series se avisa: parece un retroceso (menos repeticiones)
 const seg = C.MOVS.find(m => m.id === 'aguante');
 assert.strictEqual(C.aplicar({ lvl: 0, sets: 2, reps: 25 }, seg, 'facil').m.reps, 30);
+// al pasar a 3 series el total no baja: 2 × 30 segundos siguen como 3 × 20, no como 3 × 10
+const aTres = id => { const m = C.MOVS.find(x => x.id === id); return C.aplicar({ lvl: 0, sets: 2, reps: m.max }, m, 'bien').m; };
+assert.deepStrictEqual(['aguante', 'centro', 'agarre', 'equilibrio', 'espalda', 'pantorrillas', 'piernas'].map(id => aTres(id).reps), [20, 20, 25, 20, 7, 10, 8]);
+for (const m of C.MOVS) { const x = aTres(m.id); assert.ok(x.sets === 3 && x.reps >= m.min && x.reps < m.max && 3 * x.reps >= 2 * m.max - 3 * m.paso, m.id); }
 assert.deepStrictEqual(C.aplicar({ lvl: 0, sets: 3, reps: 12 }, mv, 'bien', false), { m: { lvl: 0, sets: 3, reps: 12 }, evento: 'casi' });
 assert.deepStrictEqual(ap(1, 2, 9, 'bien'), [1, 2, 10, null]);
-assert.deepStrictEqual(ap(1, 2, 12, 'bien'), [1, 3, 8, null]);
+assert.deepStrictEqual(ap(1, 2, 12, 'bien'), [1, 3, 8, 'series']);
 assert.deepStrictEqual(ap(1, 3, 12, 'bien'), [2, 2, 8, 'sube']);
 assert.deepStrictEqual(ap(4, 3, 12, 'bien'), [4, 3, 12, 'max']);
 assert.deepStrictEqual(ap(1, 3, 10, 'dificil'), [1, 3, 10, null]);
@@ -66,7 +77,7 @@ const r = C.terminarSesion(e, [
   { id: 'centro', series: 0, resultado: null }], '2026-12-02');
 assert.strictEqual(r.xp, 7 * 10 + 50 + 30);
 assert.strictEqual(e.xp, 250);
-assert.deepStrictEqual(r.eventos, [{ id: 'tiron', evento: 'sube', nombre: 'Remo con banda 2' }, { id: 'cadera', evento: 'pausa', nombre: 'Puente de glúteos' }]);
+assert.deepStrictEqual(r.eventos, [{ id: 'piernas', evento: 'mas', nombre: 'Pararse de la silla sin manos', cuanto: 1 },{ id: 'tiron', evento: 'sube', nombre: 'Remo con banda 2' }, { id: 'cadera', evento: 'pausa', nombre: 'Puente de glúteos' }]);
 assert.deepStrictEqual([r.corta, e.fuera, e.cuidado], [false, ['cadera'], { cadera: 0 }]);
 assert.deepStrictEqual(r.logros, ['primera', 'sube']);
 assert.strictEqual(e.logros.primera, '2026-12-02');
@@ -123,10 +134,10 @@ assert.deepStrictEqual(C.recomendados(x), DIA);
 x.fuera = ['empuje', 'brazos'];
 assert.ok(!C.recomendados(x).includes('empuje'));
 x.dolor.empuje = 2;
-// orden de MOVS, solo disponibles; marcar reactiva, desmarcar no saca
+// orden de MOVS, solo disponibles; marcar uno en pausa no lo reactiva (eso pasa al hacerlo sin dolor)
 assert.deepStrictEqual(C.elegir(x, ['agarre', 'empuje', 'remo', 'piernas']), ['piernas', 'empuje', 'agarre']);
-assert.deepStrictEqual([x.fuera, x.dolor.empuje], [['brazos'], 2]);
-assert.deepStrictEqual(C.recomendados(x), DIA);
+assert.deepStrictEqual([x.fuera, x.dolor.empuje], [['empuje', 'brazos'], 2]);
+assert.deepStrictEqual(C.recomendados(x), DIA.filter(id => id !== 'empuje'));
 const min = l => C.minutos(x, l);
 assert.ok(min([]) === 5 && min(BASE) % 5 === 0 && min(ids(x)) > min(BASE));
 
@@ -155,38 +166,48 @@ for (const eq of [de(true, false, true), de(false, false, true), de(true, true, 
     eq.movs[m.id] = { lvl, sets: 2, reps: m.min };
     for (const p of C.plan(eq)) for (const src of p.img || []) assert.ok(assets.has(src), src);
   }
-for (const n of ['goblet-squat-1', 'remo-silla-1', 'remo-silla-2', 'sentadilla-silla-1', 'sentadilla-silla-2', 'sentadilla-pared', 'sentadilla-pared-profunda', 'arm-circles-1', 'seated-dumbbell-press-1', 'standing-dumbbell-press-1', 'bicep-curl-1', 'hammer-curl-1', 'farmer-carry-1',
-  'pararse-silla-manos-3', 'pararse-silla-3', 'pies-juntos', 'pies-medio-paso', 'pies-en-linea', 'un-pie', 'calf-raise-3', 'bird-dog-1', 'bird-dog-3', 'incline-push-up-1', 'plank-3', 'plank-1']) assert.ok(assets.has(`./img/${n}.svg`), n);
-for (const src of assets) assert.ok(require('fs').existsSync(require('path').join(__dirname, src)), 'falta ' + src);
+// ni falta ni sobra ningún dibujo: lo que pide la lógica es exactamente lo que hay en img/
+const enDisco = require('fs').readdirSync(require('path').join(__dirname, 'img')).filter(f => f.endsWith('.svg')).map(f => `./img/${f}`);
+assert.deepStrictEqual([...assets].sort(), enDisco.sort());
+for (const p of C.plan(de(true, true, true))) assert.ok(p.img && p.img.length, 'sin dibujo: ' + p.id); // todos los ejercicios tienen dibujo
+assert.ok(C.CALENTAMIENTO.every(c => C.frames(c.img).length));
 
 // ---- vuelta 2 ----
 const leer = f => require('fs').readFileSync(require('path').join(__dirname, f), 'utf8');
 const veces = (texto, parte) => texto.split(parte).length - 1;
 // versión y archivos que el service worker incrusta uno dentro de otro
-assert.strictEqual(C.VERSION, 3);
+assert.strictEqual(C.VERSION, 4);
 assert.strictEqual(veces(leer('index.html'), `const VERSION = ${C.VERSION};`), 1);
 assert.strictEqual(veces(leer('index.html'), `<script src="./coach.js?v=${C.VERSION}"></script>`), 1); // el ?v= evita que una caché junte esta página con un coach.js anterior
 assert.strictEqual(veces(leer('index.html'), '<script src="./coach.js'), 1); // una sola etiqueta lo carga: es la que sw.js reemplaza
 assert.ok(!leer('coach.js').includes('</script') && !leer('coach.js').includes('<!--'));
 
 // cuadros y textos
-assert.deepStrictEqual(C.frames('plank'), ['./img/plank-1.svg', './img/plank-2.svg', './img/plank-3.svg']);
-assert.deepStrictEqual(C.frames(['bird-dog-1', 'bird-dog-3']), ['./img/bird-dog-1.svg', './img/bird-dog-3.svg']);
+assert.deepStrictEqual(C.frames('pararse-silla'), ['./img/pararse-silla-1.svg', './img/pararse-silla-2.svg', './img/pararse-silla-3.svg']);
+assert.deepStrictEqual(C.frames(['perro-1', 'perro-2']), ['./img/perro-1.svg', './img/perro-2.svg']);
 assert.strictEqual(C.frames(null), null);
 const niv = id => C.MOVS.find(m => m.id === id).niveles;
 assert.deepStrictEqual(niv('piernas').slice(0, 2).map(l => l.img), ['pararse-silla-manos', 'pararse-silla']);
-assert.deepStrictEqual(niv('pantorrillas').slice(0, 2).map(l => l.img), ['calf-raise', 'calf-raise']);
-assert.deepStrictEqual(niv('centro').map(l => l.img), [['incline-push-up-1'], ['incline-push-up-1'], ['plank-3'], ['plank-1']]);
+assert.deepStrictEqual(niv('pantorrillas').map(l => l.img), [['talones-1', 'talones-2'], ['talones-1', 'talones-2'], ['talones-un-pie-1', 'talones-un-pie-2']]);
+// las planchas se sostienen quietas: un solo cuadro (en mesón y silla, la posición de partida de la flexión)
+assert.deepStrictEqual(niv('centro').map(l => l.img), [['flexion-meson-1'], ['flexion-silla-1'], ['plancha-rodillas'], ['plancha']]);
 assert.deepStrictEqual(niv('equilibrio').map(l => l.img[0]), ['pies-juntos', 'pies-medio-paso', 'pies-en-linea', 'un-pie', 'un-pie']);
-assert.ok(niv('equilibrio').every(l => l.claves.at(-1) === 'El dibujo muestra los pies vistos desde arriba'));
-const PESO = 'Parte con tu peso más liviano. Lo justo es que las 2 últimas repeticiones cuesten, pero salgan bien';
-for (const l of [...niv('remo'), ...niv('brazos'), niv('hombros')[0]]) assert.strictEqual(l.claves[1], PESO);
-const botella = ficha(de(false, false, false), 'remo').claves;
-assert.ok(botella[0].includes('botella') && botella[0].includes('bidón') && !botella.includes(PESO));
+// los pies vistos desde arriba se explican; «en un pie» es una figura de lado y no lo necesita
+assert.deepStrictEqual(niv('equilibrio').map(l => l.claves.includes('El dibujo muestra los pies vistos desde arriba')), [true, true, true, false, false]);
+// con mancuernas van dos indicaciones seguidas: con cuál partir y cómo saber si es el peso correcto
+const peso = rango => [`Para partir: ${rango} (los kilos vienen marcados en la mancuerna). Si no tienes ese peso, usa el más parecido que tengas; entre dos, parte con el más liviano`,
+  'El peso correcto es el que hace que las 2 últimas repeticiones cuesten, pero salgan bien. Si no salen, usa uno menor o una botella de agua; si te sobra mucho, uno mayor'];
+const UNA = peso('una mancuerna de 3 a 5 kilos'), DOS = peso('dos mancuernas iguales, de 1 a 3 kilos cada una');
+for (const l of niv('remo')) assert.deepStrictEqual(l.claves.slice(1, 3), UNA);
+for (const l of [...niv('brazos'), niv('hombros')[0]]) assert.deepStrictEqual(l.claves.slice(1, 3), DOS);
+const botella = ficha(de(false, false, false), 'remo');
+assert.ok(botella.claves[0].includes('botella') && botella.claves[0].includes('bidón') && !botella.claves.join().includes('Para partir'));
+// el dibujo muestra lo que tiene en la mano: botella o mancuerna
+assert.deepStrictEqual([botella.img, ficha(de(false, true, false), 'remo').img], [['./img/remo-botella-1.svg', './img/remo-botella-2.svg'], ['./img/remo-silla-1.svg', './img/remo-silla-2.svg']]);
 const goblet = de(false, true, false);
 goblet.movs.piernas.lvl = 4;
-assert.strictEqual(ficha(goblet, 'piernas').claves[1], PESO);
-assert.ok(niv('agarre')[0].claves[1].startsWith('Elige un peso'));
+assert.deepStrictEqual(ficha(goblet, 'piernas').claves.slice(1, 3), UNA);
+assert.ok(niv('agarre')[0].claves[1].endsWith('Para partir bastan de 3 a 5 kilos cada una; si las tuyas pesan menos, sirven igual'));
 assert.ok(niv('tiron')[0].claves[0].startsWith('Engancha la banda') && niv('tiron')[0].claves.length === 4);
 assert.strictEqual(C.MOVS.findIndex(m => m.id === 'espalda'), C.MOVS.findIndex(m => m.id === 'cadera') + 1);
 assert.ok(!ids(de(true, true, false)).includes('espalda'));
@@ -200,6 +221,11 @@ const sub = hacer(top, CUATRO, '2026-12-02', 'facil');
 assert.deepStrictEqual(sub.eventos.map(v => v.evento), ['sube', 'sube', 'casi', 'casi']);
 assert.deepStrictEqual([top.subidas, sub.xp], [2, 80 + 50 + 2 * 30]);
 assert.deepStrictEqual([top.movs.cadera, top.movs.pantorrillas], [{ lvl: 0, sets: 3, reps: 12 }, { lvl: 0, sets: 3, reps: 15 }]);
+// lo mismo con el salto directo desde 2 series: el tercero pasa a 3 series en vez de subir
+const top2 = C.nuevoEstado('Top', '2026-12-01');
+for (const id of TRES) top2.movs[id] = { lvl: 0, sets: 2, reps: 12 };
+assert.deepStrictEqual(hacer(top2, TRES, '2026-12-02', 'facil').eventos.map(v => v.evento), ['sube', 'sube', 'series']);
+assert.deepStrictEqual([top2.movs.empuje, top2.movs.cadera], [{ lvl: 1, sets: 2, reps: 8 }, { lvl: 0, sets: 3, reps: 8 }]);
 
 // dolor
 const d = C.nuevoEstado('Dol', '2026-12-01');
@@ -220,7 +246,8 @@ uno('dolor');
 d.movs.piernas.lvl = 2;
 assert.deepStrictEqual(uno('dolor').eventos.map(v => v.evento), ['pausa']);
 uno('dolor'); // ya en pausa: no se duplica
-assert.deepStrictEqual([d.fuera, ficha(d, 'piernas').pausa], [['piernas'], true]);
+// con él queda en pausa el otro ejercicio de la rodilla, aunque hoy no lo tenga a mano (es de ciclistas): no se avisa, pero queda anotado
+assert.deepStrictEqual([d.fuera, ficha(d, 'piernas').pausa], [['piernas', 'aguante'], true]);
 assert.deepStrictEqual([d.movs.piernas.lvl, d.cuidado.piernas, ficha(d, 'piernas').cuidado], [0, 0, true]); // al reactivarlo, parte con el aviso de cuidado
 const suave = C.nuevoEstado('Sua', '2026-12-01');
 assert.strictEqual(C.dolorPausa(suave, 'piernas'), true); // ya en la versión más suave
@@ -353,5 +380,212 @@ const sinBici = C.nuevoEstado('Pie', '2026-12-01');
 sinBici.salidas = Array(14).fill({ fecha: '2026-12-01', min: 90 });
 sinBici.logros = Object.fromEntries(C.LOGROS.filter(l => !l.si).map(l => [l.id, '2026-12-01']));
 assert.strictEqual(C.proximoLogro(sinBici, '2026-12-23'), null);
+
+// ---- vuelta 4 ----
+// pausa por dolor: marcar el ejercicio no la levanta; sale de la pausa recién cuando se hace sin dolor
+const pa = C.nuevoEstado('Pau', '2026-12-01');
+pa.movs.piernas = { lvl: 1, sets: 3, reps: 10 };
+hacer(pa, ['piernas'], '2026-12-02', 'dolor'); // primera vez: una etapa más abajo
+assert.deepStrictEqual([ficha(pa, 'piernas').suave, ficha(pa, 'piernas').cuidado, ficha(pa, 'piernas').pausa], [true, false, false]);
+hacer(pa, ['piernas'], '2026-12-03', 'dolor'); // duele en la más suave: pausa
+assert.deepStrictEqual([pa.fuera, pa.cuidado.piernas, ficha(pa, 'piernas').suave], [['piernas', 'aguante'], 0, false]);
+C.elegir(pa, ['piernas']);
+assert.deepStrictEqual(C.terminarSesion(pa, [{ id: 'piernas', series: 0, resultado: null }], '2026-12-10').eventos, []); // marcado, pero no llegó a hacerlo
+assert.deepStrictEqual([pa.fuera, C.recomendados(pa).includes('piernas')], [['piernas', 'aguante'], false]);
+assert.deepStrictEqual(hacer(pa, ['piernas'], '2026-12-11', 'dolor').eventos.map(v => v.evento), ['pausa']); // lo retoma y vuelve a doler
+assert.deepStrictEqual([pa.fuera, C.dolorPausa(pa, 'piernas')], [['piernas', 'aguante'], true]);
+assert.deepStrictEqual(hacer(pa, ['piernas'], '2026-12-12').eventos, [{ id: 'piernas', evento: 'vuelve', nombre: 'Pararse de la silla con ayuda de las manos' }]);
+assert.deepStrictEqual([pa.fuera, pa.cuidado, pa.dolor.piernas, ficha(pa, 'piernas').pausa], [[], {}, 0, false]);
+assert.ok(C.valido(pa));
+
+// «versión más suave»: se explica al partir de nuevo, no en cada sesión
+const sv = C.nuevoEstado('Sua', '2026-12-01');
+assert.strictEqual(ficha(sv, 'piernas').suave, false);
+sv.movs.piernas = { lvl: 2, sets: 3, reps: 10 };
+hacer(sv, ['piernas'], '2026-12-02', 'dolor');
+assert.strictEqual(ficha(sv, 'piernas').suave, true);
+hacer(sv, ['piernas'], '2026-12-04');
+assert.deepStrictEqual([sv.movs.piernas, sv.cuidado.piernas, ficha(sv, 'piernas').suave], [{ lvl: 1, sets: 2, reps: 9 }, 2, false]);
+
+// el aviso de más peso no sobrevive a un dolor ni a una pausa larga, y no sale si el ejercicio dejó de llevar peso
+const mq = de(true, true, false);
+mq.movs.brazos = { lvl: 1, sets: 3, reps: 12 };
+hacer(mq, ['brazos', 'piernas', 'empuje'], '2026-12-02');
+assert.strictEqual(ficha(mq, 'brazos').masPeso, true);
+C.terminarSesion(mq, [{ id: 'brazos', series: 0, resultado: 'dolor' }], '2026-12-04'); // dolió antes de terminar la primera serie
+assert.deepStrictEqual(mq.masPeso, {});
+mq.masPeso = { brazos: true };
+assert.deepStrictEqual(C.retomar(mq, '2026-12-20'), { dias: 18, grado: 1 });
+assert.deepStrictEqual(mq.masPeso, {});
+// una pausa que ya aplicó la versión anterior (que no borraba ese aviso): al abrir con esta, se borra igual
+const v3p = de(true, true, false);
+Object.assign(v3p, { sesiones: [{ fecha: '2026-01-01' }], retomo: '2026-01-01', grado: 2, masPeso: { brazos: true } });
+v3p.movs.brazos = { lvl: 1, sets: 2, reps: 8 };
+assert.deepStrictEqual([C.retomar(v3p, '2026-02-15'), v3p.masPeso, v3p.movs.brazos], [{ dias: 45, grado: 2 }, {}, { lvl: 1, sets: 2, reps: 8 }]);
+const sc = de(true, true, false);
+sc.movs.piernas = { lvl: 4, sets: 3, reps: 12 };
+sc.masPeso = { piernas: true };
+assert.strictEqual(ficha(sc, 'piernas').masPeso, true); // sentadilla con mancuerna
+sc.equipo.mancuernas = false; // ya no tiene mancuernas: pasa a ser con banda, sin peso que subir
+assert.strictEqual(ficha(sc, 'piernas').masPeso, false);
+
+// con solo sesiones cortas, lo más cercano sigue siendo la primera sesión completa (no «100 series, llevas 4»)
+const pc = C.nuevoEstado('Cor', '2026-12-01');
+hacer(pc, ['piernas', 'empuje'], '2026-12-21');
+assert.deepStrictEqual([C.totales(pc), C.proximoLogro(pc, '2026-12-23').id], [{ sesiones: 0, series: 4 }, 'primera']);
+
+// regreso tras 60 días o más: una etapa menos, pero nunca más abajo que donde lo dejó la primera evaluación
+const fl = C.nuevoEstado('Flo', '2026-01-01');
+C.registrarTest(fl, { silla: 13, pared: 14, equilibrio: 25 }, '2026-01-01');
+assert.deepStrictEqual([fl.movs.piernas.lvl, fl.movs.empuje.lvl, fl.movs.equilibrio.lvl], [2, 1, 3]);
+fl.sesiones = [{ fecha: '2026-01-02' }];
+fl.movs.piernas.lvl = 4; // avanzó dos etapas
+fl.movs.cadera.lvl = 1;  // y una en un ejercicio que la evaluación no mide
+assert.strictEqual(C.retomar(fl, '2026-04-01').grado, 3);
+assert.deepStrictEqual(['piernas', 'empuje', 'equilibrio', 'cadera'].map(id => fl.movs[id].lvl), [3, 1, 3, 0]);
+
+// el resumen puede explicar por qué cambia la cantidad: «mas» y «menos» cuando no hay otro evento que contar
+const ev = C.nuevoEstado('Eve', '2026-12-01');
+ev.movs.empuje = { lvl: 0, sets: 3, reps: 10 };
+ev.movs.cadera = { lvl: 0, sets: 3, reps: 8 };
+assert.deepStrictEqual(C.terminarSesion(ev, [
+  { id: 'piernas', series: 2, resultado: 'facil' },        // 2 × 8 -> 2 × 10
+  { id: 'empuje', series: 3, resultado: 'nopude' },        // 3 × 10 -> 3 × 8
+  { id: 'cadera', series: 3, resultado: 'nopude' },        // 3 × 8 -> 2 × 8: ya está en la etapa más suave
+  { id: 'pantorrillas', series: 2, resultado: 'dificil' }, // se mantiene: nada que contar
+  { id: 'centro', series: 0, resultado: null }], '2026-12-02').eventos.map(x => [x.id, x.evento, x.cuanto]),
+[['piernas', 'mas2', 2], ['empuje', 'menos', undefined], ['cadera', 'menos', undefined]]);
+// «mas2» = subió el doble porque resultó fácil; cuanto lleva la cantidad (repeticiones o segundos) para que el resumen la diga
+const eg = de(true, false, true);
+eg.movs.cadera = { lvl: 0, sets: 2, reps: 11 };
+assert.deepStrictEqual(hacer(eg, ['aguante', 'centro', 'piernas', 'cadera'], '2026-12-02', 'facil').eventos.map(x => [x.evento, x.cuanto]),
+  [['mas2', 10], ['mas2', 10], ['mas2', 2], ['mas', 1]]); // el último ya estaba a un paso del tope
+
+// con un dolor anotado no se salta las 3 series aunque resulte fácil; sin él, sí
+const cu = C.nuevoEstado('Cui', '2026-12-01');
+cu.movs.piernas = { lvl: 1, sets: 2, reps: 12 };
+cu.movs.empuje = { lvl: 1, sets: 2, reps: 12 };
+Object.assign(cu, { cuidado: { piernas: 2 }, dolor: { piernas: 1 } });
+assert.deepStrictEqual(hacer(cu, ['piernas', 'empuje'], '2026-12-02', 'facil').eventos.map(x => x.evento), ['series', 'sube']);
+assert.deepStrictEqual([cu.movs.piernas, cu.movs.empuje], [{ lvl: 1, sets: 3, reps: 8 }, { lvl: 2, sets: 2, reps: 8 }]);
+
+// una rodilla o un hombro que dolió avisa también en el otro ejercicio que carga esa articulación
+const zo = de(true, true, true);
+const parecidos = () => C.plan(zo).filter(x => x.parecido).map(x => [x.id, x.parecido]);
+assert.deepStrictEqual(parecidos(), []);
+zo.movs.piernas.lvl = 1;
+hacer(zo, ['piernas'], '2026-12-02', 'dolor');
+assert.deepStrictEqual(parecidos(), [['aguante', 'Piernas']]);
+hacer(zo, ['hombros'], '2026-12-03', 'dolor'); // en la etapa más suave: queda en pausa
+assert.deepStrictEqual(parecidos(), [['empuje', 'Hombros'], ['aguante', 'Piernas']]);
+zo.movs.piernas.lvl = 1;
+hacer(zo, ['piernas'], '2026-12-05'); // volvió a la etapa donde dolía y no dolió: se acaba el aviso
+assert.deepStrictEqual(parecidos(), [['empuje', 'Hombros']]);
+// ...y también si dolió recién, en esta misma sesión: la página lleva esos resultados en enCurso hasta terminar
+const zh = de(true, true, true);
+zh.enCurso = { res: [{ id: 'piernas', series: 1, resultado: 'dolor' }, null, { id: 'cadera', series: 2, resultado: 'bien' }] };
+assert.deepStrictEqual(C.plan(zh).filter(x => x.parecido).map(x => [x.id, x.parecido]), [['aguante', 'Piernas']]);
+for (const roto of [{}, { res: 'dañado' }, { res: [3, 'x', {}] }]) { zh.enCurso = roto; assert.deepStrictEqual(C.plan(zh).filter(x => x.parecido), []); } // enCurso no pasa por valido
+
+// ---- vuelta 5 ----
+// pausa por zona: con un ejercicio en pausa por dolor, el otro que carga esa articulación tampoco se recomienda
+const sesion = (est, fecha, ...res) => C.terminarSesion(est, res.map(([id, resultado, series = 2]) => ({ id, series, resultado })), fecha);
+const pausas = est => C.plan(est).filter(x => x.pausa).map(x => [x.id, x.pausaPorZona]);
+const za = de(true, true, true);
+za.movs.aguante.lvl = 1;
+assert.deepStrictEqual(sesion(za, '2026-12-02', ['piernas', 'dolor', 1], ['empuje', 'dificil'], ['cadera', 'dificil']).eventos, [
+  { id: 'piernas', evento: 'pausa', nombre: 'Pararse de la silla con ayuda de las manos' },
+  { id: 'aguante', evento: 'pausa', nombre: 'Sentadilla en la pared profunda', zona: true, por: 'piernas' }]);
+assert.deepStrictEqual([za.fuera, za.cuidado, pausas(za)], [['piernas', 'aguante'], { piernas: 0 }, [['piernas', false], ['aguante', true]]]);
+assert.deepStrictEqual([C.recomendados(za).includes('aguante'), ficha(za, 'aguante').parecido, ficha(za, 'aguante').cuidado], [false, 'Piernas', false]);
+// lo marca y no duele: vuelve solo él; el que dolió sigue en pausa
+assert.deepStrictEqual(sesion(za, '2026-12-04', ['aguante', 'dificil']).eventos, [{ id: 'aguante', evento: 'vuelve', nombre: 'Sentadilla en la pared profunda' }]);
+assert.deepStrictEqual([za.fuera, pausas(za), ficha(za, 'aguante').parecido], [['piernas'], [['piernas', false]], 'Piernas']);
+// el de la pausa se prueba y vuelve a doler: el otro queda en pausa de nuevo, salvo que ese día se haya hecho sin dolor
+assert.deepStrictEqual(sesion(za, '2026-12-06', ['piernas', 'dolor', 0], ['aguante', 'dificil']).eventos.map(x => x.id), ['piernas']);
+assert.deepStrictEqual(za.fuera, ['piernas']);
+assert.deepStrictEqual(sesion(za, '2026-12-08', ['piernas', 'dolor', 0]).eventos.map(x => [x.id, !!x.zona]), [['piernas', false], ['aguante', true]]);
+// en pausa por acompañar y al probarlo duele (aunque sea la primera vez): queda en pausa por su cuenta
+assert.strictEqual(C.dolorPausa(za, 'aguante'), true);
+const zf = JSON.parse(JSON.stringify(za));
+assert.deepStrictEqual(sesion(zf, '2026-12-09', ['aguante', 'dolor', 1]).eventos.map(x => [x.id, x.evento, x.zona]), [['aguante', 'pausa', undefined]]);
+assert.deepStrictEqual([zf.fuera, zf.cuidado, pausas(zf)], [['piernas', 'aguante'], { piernas: 0, aguante: 0 }, [['piernas', false], ['aguante', false]]]);
+sesion(zf, '2026-12-10', ['piernas', 'dificil']); // el primero vuelve sin dolor: el otro, con dolor propio, sigue en pausa
+assert.deepStrictEqual(zf.fuera, ['aguante']);
+// una serie y «Saltar» no dice nada sobre el dolor: no levanta la pausa (ni la propia ni la del que acompaña)
+const zs = JSON.parse(JSON.stringify(za));
+assert.deepStrictEqual([sesion(zs, '2026-12-10', ['piernas', null, 1], ['aguante', null, 1]).eventos, zs.fuera], [[], ['piernas', 'aguante']]);
+// el que dolió se retoma sin dolor: vuelven los dos, y el resumen lo cuenta también del que solo acompañaba
+assert.deepStrictEqual(sesion(za, '2026-12-10', ['piernas', 'dificil']).eventos, [{ id: 'piernas', evento: 'vuelve', nombre: 'Pararse de la silla con ayuda de las manos' },
+  { id: 'aguante', evento: 'vuelve', nombre: 'Sentadilla en la pared profunda', zona: true, por: 'piernas' }]);
+assert.deepStrictEqual([za.fuera, pausas(za), C.valido(za)], [[], [], true]);
+// si los dos se retoman el mismo día, cada uno tiene su línea y ninguna se repite (en cualquier orden)
+for (const orden of [['piernas', 'aguante'], ['aguante', 'piernas']]) {
+  const zr = JSON.parse(JSON.stringify(zs));
+  assert.deepStrictEqual(sesion(zr, '2026-12-11', ...orden.map(id => [id, 'dificil'])).eventos.map(x => [x.id, x.evento, x.zona]), orden.map(id => [id, 'vuelve', undefined]));
+  assert.deepStrictEqual(zr.fuera, []);
+}
+// duele uno y el otro de la articulación quedó a medias (una serie y «Saltar»): también queda en pausa
+const zk = de(true, true, true);
+assert.deepStrictEqual(sesion(zk, '2026-12-02', ['piernas', 'dolor', 1], ['aguante', null, 1]).eventos.map(x => [x.id, x.evento, x.por]), [['piernas', 'pausa', undefined], ['aguante', 'pausa', 'piernas']]);
+// el otro ya tenía un dolor propio anotado: queda en pausa igual, pero no sale solo cuando el primero se retoma
+const zd = de(true, true, false);
+zd.movs.hombros.lvl = 1;
+sesion(zd, '2026-12-02', ['hombros', 'dolor', 1]); // primera vez: baja a la etapa más suave y queda anotado
+assert.deepStrictEqual([zd.fuera, zd.cuidado], [[], { hombros: 1 }]);
+assert.deepStrictEqual(sesion(zd, '2026-12-04', ['empuje', 'dolor', 1]).eventos.map(x => [x.id, x.evento, x.por]), [['empuje', 'pausa', undefined], ['hombros', 'pausa', 'empuje']]);
+assert.deepStrictEqual(pausas(zd), [['empuje', false], ['hombros', false]]);
+assert.deepStrictEqual(sesion(zd, '2026-12-06', ['empuje', 'dificil']).eventos.map(x => [x.id, x.evento]), [['empuje', 'vuelve']]);
+assert.deepStrictEqual(zd.fuera, ['hombros']);
+// duelen el mismo día dos ejercicios de la misma articulación: quedan los dos en pausa, aunque para cada uno sea la primera vez
+const zc = de(true, true, true);
+zc.movs.empuje.lvl = 2;
+zc.movs.hombros.lvl = 1;
+assert.strictEqual(C.dolorPausa(zc, 'hombros'), false);
+zc.enCurso = { res: [{ id: 'empuje', series: 1, resultado: 'dolor' }] }; // la página pregunta mientras la sesión sigue en curso
+assert.strictEqual(C.dolorPausa(zc, 'hombros'), true);
+delete zc.enCurso;
+const solo = JSON.parse(JSON.stringify(zc));
+assert.deepStrictEqual(sesion(solo, '2026-12-02', ['empuje', 'dolor', 1], ['hombros', 'dificil']).eventos.map(x => x.evento), ['baja']); // uno solo: versión más suave
+assert.deepStrictEqual(solo.fuera, []);
+assert.deepStrictEqual(sesion(zc, '2026-12-02', ['empuje', 'dolor', 1], ['hombros', 'dolor', 1]).eventos.map(x => [x.id, x.evento, x.zona]),
+  [['empuje', 'pausa', undefined], ['hombros', 'pausa', undefined]]);
+assert.deepStrictEqual([zc.fuera, zc.cuidado], [['empuje', 'hombros'], { empuje: 1, hombros: 0 }]);
+// uno ya estaba en pausa (por ejemplo, desde la versión anterior) y ahora duele el otro: pausa a la primera
+const ze = de(true, true, true);
+ze.movs.aguante.lvl = 1;
+Object.assign(ze, { fuera: ['piernas'], cuidado: { piernas: 0 }, dolor: { piernas: 2 } });
+assert.deepStrictEqual([pausas(ze), C.dolorPausa(ze, 'aguante'), C.dolorPausa(ze, 'cadera')], [[['piernas', false]], true, true]); // cadera: ya está en su versión más suave
+ze.movs.cadera.lvl = 1;
+assert.strictEqual(C.dolorPausa(ze, 'cadera'), false); // sin zona compartida, nada cambia
+// en una articulación que hoy dolió tampoco se sube el peso del otro ejercicio
+const zm = de(true, true, false);
+zm.movs.empuje.lvl = 2;
+zm.masPeso = { hombros: true, brazos: true };
+sesion(zm, '2026-12-02', ['empuje', 'dolor', 1]);
+assert.deepStrictEqual(zm.masPeso, { brazos: true });
+// ni se propone más peso al dominarlo mientras el otro tenga un dolor anotado, de hoy o de antes (lo encontró la revisión)
+const zp = de(true, true, false);
+zp.movs.empuje.lvl = 2;
+zp.movs.hombros = { lvl: 1, sets: 3, reps: 12 };
+assert.deepStrictEqual(sesion(zp, '2026-12-02', ['empuje', 'dolor', 1], ['hombros', 'bien', 3]).eventos.find(x => x.id === 'hombros'), { id: 'hombros', evento: 'max', nombre: 'Press de hombros de pie' });
+assert.deepStrictEqual([zp.masPeso, zp.cuidado], [{}, { empuje: 2 }]);
+assert.deepStrictEqual([sesion(zp, '2026-12-04', ['hombros', 'bien', 3]).eventos[0].carga, zp.masPeso], [undefined, {}]);
+zp.masPeso = { hombros: true }; // un aviso que quedó de antes tampoco se muestra…
+zp.enCurso = { res: [] };
+assert.strictEqual(ficha(zp, 'hombros').masPeso, false);
+zp.cuidado = {}; // …ni si el otro duele en la sesión en curso
+assert.strictEqual(ficha(zp, 'hombros').masPeso, true);
+zp.enCurso.res.push({ id: 'empuje', series: 1, resultado: 'dolor' });
+assert.strictEqual(ficha(zp, 'hombros').masPeso, false);
+delete zp.enCurso;
+assert.deepStrictEqual(sesion(zp, '2026-12-06', ['hombros', 'bien', 3]).eventos, [{ id: 'hombros', evento: 'max', nombre: 'Press de hombros de pie', carga: true }]); // sin dolor anotado, el aviso vuelve
+// cada articulación compartida tiene su nombre en la página
+for (const z of new Set(C.MOVS.map(m => m.zona).filter(Boolean))) assert.ok(leer('index.html').includes(`${z}: '`), z);
+assert.deepStrictEqual([ficha(zp, 'hombros').zona, ficha(zp, 'cadera').zona], ['hombro', null]);
+
+// textos: alternativa a la colchoneta y una referencia para el taburete alto
+for (const [id, lvl] of [['empuje', 3], ['espalda', 0], ['espalda', 1], ['centro', 2]]) assert.ok(niv(id)[lvl].claves[0].startsWith('En la colchoneta (o sobre una alfombra), '), id);
+assert.ok(niv('aguante')[0].claves[1].endsWith('como para sentarte en un taburete alto: bastante más arriba que el asiento de una silla'));
 
 console.log('OK');
