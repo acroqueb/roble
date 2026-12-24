@@ -1,0 +1,9 @@
+Ilustraciones de ejercicios (archivos .svg de esta carpeta)
+
+Fuente: Workout Guide, de Bryl Lim: https://github.com/bryllim/workout-guide
+Basadas en arte original de Everkinetic: https://github.com/everkinetic/data
+Licencia: Creative Commons Atribucion-CompartirIgual 4.0 Internacional (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Los archivos se usan sin modificaciones; solo cambio el nombre
+(<ejercicio>/frame-N.svg paso a <ejercicio>-N.svg).

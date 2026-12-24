@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B5E20">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Roble</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<style>
+* { box-sizing: border-box; }
+html { font-size: 20px; background: #F6F4EE; color: #1B1B1B; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.4; }
+main { max-width: 480px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+body.tabs main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+h1 { font-size: 1.6rem; line-height: 1.2; margin: 8px 0 14px; }
+h2 { font-size: 1.2rem; margin: 0 0 8px; }
+p { margin: 8px 0; }
+a { color: #1B5E20; }
+ul { padding-left: 24px; margin: 8px 0; }
+li { margin-bottom: 6px; }
+.card { background: #fff; border-radius: 16px; padding: 16px; margin: 0 0 14px; box-shadow: 0 1px 4px #0002; }
+.centro { text-align: center; }
+.suave { color: #444; font-size: 18px; }
+.enorme { font-size: 4.5rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.grande { font-size: 1.5rem; font-weight: 800; }
+.emoji { font-size: 3rem; line-height: 1.2; }
+button { font: 700 22px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif; min-height: 64px; width: 100%; margin: 6px 0; padding: 10px 16px; border: 2px solid #1B5E20; border-radius: 16px; background: #1B5E20; color: #fff; cursor: pointer; }
+button.sec { background: #fff; color: #1B5E20; }
+button.opcion { background: #fff; color: #1B1B1B; text-align: left; }
+button.peligro { border-color: #B3261E; }
+button.link { background: none; border: 0; color: #1B5E20; text-decoration: underline; font-weight: 600; font-size: 20px; }
+button:disabled { background: #ccc; border-color: #ccc; color: #444; cursor: default; }
+:focus-visible { outline: 4px solid #F9A825; outline-offset: 2px; }
+input[type=text], textarea { font: inherit; width: 100%; padding: 12px; border: 2px solid #555; border-radius: 12px; background: #fff; color: inherit; }
+input[type=text] { min-height: 64px; }
+textarea { min-height: 120px; font-size: 18px; }
+.check { display: flex; gap: 14px; align-items: flex-start; font-weight: 700; }
+.check input { width: 36px; height: 36px; flex: none; margin: 0; accent-color: #1B5E20; }
+.barra-xp { height: 22px; background: #e4e0d4; border-radius: 11px; overflow: hidden; }
+.barra-xp div { height: 100%; background: #F9A825; }
+.circulos { display: flex; justify-content: center; gap: 18px; margin: 8px 0; }
+.circulos span { width: 56px; height: 56px; border-radius: 50%; border: 3px solid #1B5E20; display: flex; align-items: center; justify-content: center; font-weight: 800; }
+.circulos span.lleno { background: #1B5E20; color: #fff; }
+/* los dibujos son blancos sobre fondo transparente: la caja va oscura */
+.imagen { height: 230px; background: #1B5E20; border-radius: 16px; margin: 0 0 12px; padding: 12px; }
+.imagen img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.fila { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.fila h2, .fila p { margin: 0; }
+.fila .voz { width: 72px; flex: none; }
+.accion { position: sticky; bottom: 0; background: #F6F4EE; margin: 0 -16px; padding: 8px 16px calc(4px + env(safe-area-inset-bottom)); text-align: center; border-top: 2px solid #ddd8c8; }
+.accion p { margin: 0; }
+.paso button { width: 88px; font-size: 40px; }
+.paso output { flex: 1; text-align: center; }
+nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 2px solid #ddd8c8; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+nav div { display: flex; max-width: 480px; margin: 0 auto; }
+nav button { flex: 1; margin: 6px 4px; padding: 4px; background: none; border-color: transparent; color: #1B1B1B; font-size: 20px; }
+nav button[aria-current] { background: #1B5E20; color: #fff; }
+.logros { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.logros .card { margin: 0; text-align: center; padding: 12px 8px; font-size: 18px; }
+.logros .falta { background: #e8e6df; color: #444; box-shadow: none; }
+.falta .emoji { filter: grayscale(1); opacity: .45; }
+.confeti { position: fixed; top: -20px; width: 10px; height: 16px; pointer-events: none; animation: caer 3s ease-in forwards; }
+@keyframes caer { to { transform: translateY(105vh) rotate(720deg); opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .confeti { display: none; } }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav" hidden><div></div></nav>
+<script src="./coach.js"></script>
+<script>
+'use strict';
+const ATRIBUCION = 'Ilustraciones: Workout Guide (Bryl Lim), basadas en Everkinetic. Licencia CC BY-SA 4.0.';
+const DESCARGO = 'Roble es una guía general de ejercicio y no reemplaza la indicación de tu médico o kinesiólogo.';
+const ALERTA = 'Si sientes dolor en el pecho, mareo o te falta el aire de forma inusual: detente y pide ayuda.';
+const KEY = 'roble.v1';
+const $ = q => document.querySelector(q);
+const app = $('#app');
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const hoy = () => Coach.fechaLocal();
+const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+/* ---------- almacenamiento ---------- */
+// ponytail: los datos viven solo en este teléfono (respaldo manual); sincronizar si usa más de un equipo.
+let E = null;
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (Coach.valido(s)) E = s; } catch (_) { /* sin almacenamiento: queda en memoria */ }
+const guardar = () => { try { localStorage.setItem(KEY, JSON.stringify(E)); } catch (_) { /* queda en memoria */ } };
+
+/* ---------- sonido, voz, pantalla encendida ---------- */
+let ac = null, candado = null;
+function audio() {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
+  } catch (_) {}
+}
+document.addEventListener('click', audio, true);
+function bip() {
+  try {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = 880;
+    g.gain.value = 0.3;
+    o.connect(g).connect(ac.destination);
+    o.start();
+    o.stop(ac.currentTime + 0.5);
+  } catch (_) {}
+}
+function decir(texto) {
+  if (!E || !E.voz) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(texto);
+    const v = speechSynthesis.getVoices().find(x => x.lang.toLowerCase().startsWith('es'));
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'es';
+    speechSynthesis.speak(u);
+  } catch (_) {}
+}
+// sin toque previo el navegador bloquea la vibración y lo reclama en consola
+const vibrar = () => { try { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(300); } catch (_) {} };
+async function despierto() {
+  try { candado = await navigator.wakeLock?.request('screen'); } catch (_) {}
+}
+function soltar() {
+  try { candado?.release().catch(() => {}); } catch (_) {}
+  candado = null;
+}
+
+/* ---------- pantallas y relojes ---------- */
+let reloj = 0, anim = 0, enSesion = false, pantalla = '';
+const parar = () => clearInterval(reloj);
+// El tiempo sale siempre de la hora de término: el teléfono puede frenar la pestaña.
+function cuenta(fin, alTic, alFin) {
+  parar();
+  const tic = () => {
+    const resta = fin() - Date.now();
+    if (resta <= 0) { parar(); alFin(); } else alTic(Math.ceil(resta / 1000));
+  };
+  reloj = setInterval(tic, 200);
+  tic();
+}
+function pintar(html, tab) {
+  parar();
+  clearInterval(anim);
+  pantalla = tab || '';
+  app.innerHTML = html;
+  $('#nav').hidden = !tab;
+  document.body.classList.toggle('tabs', !!tab);
+  if (tab) {
+    const ir = { inicio, progreso, logros };
+    $('#nav div').innerHTML = [['inicio', '🏠<br>Inicio'], ['progreso', '📈<br>Progreso'], ['logros', '🏅<br>Logros']]
+      .map(([id, t]) => `<button type="button" data-tab="${id}"${id === tab ? ' aria-current="page"' : ''}>${t}</button>`).join('');
+    document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => ir[b.dataset.tab]());
+  }
+  window.scrollTo(0, 0);
+}
+const on = (id, f) => { const el = document.getElementById(id); if (el) el.onclick = f; };
+const caja = frames => frames ? `<div class="imagen"><img data-frames="${frames.join(' ')}" src="${frames[0]}" alt="Dibujo del ejercicio" onerror="this.parentNode.hidden=true"></div>` : '';
+function animar() {
+  const imgs = [...document.querySelectorAll('img[data-frames]')].map(el => ({ el, f: el.dataset.frames.split(' ') }));
+  imgs.forEach(x => x.f.forEach(src => { new Image().src = src; }));
+  if (quieto() || !imgs.length) return;
+  let k = 0;
+  anim = setInterval(() => { k++; imgs.forEach(x => { x.el.src = x.f[k % x.f.length]; }); }, 900);
+}
+
+/* ---------- bienvenida y evaluación ---------- */
+function bienvenida() {
+  pintar(`<div class="centro"><div class="emoji">🌳</div><h1>Roble</h1><p class="grande">Tu entrenador de fuerza</p></div>
+    <div class="card"><label for="nombre">¿Cómo te llamas?</label><input type="text" id="nombre" maxlength="30" autocomplete="given-name"></div>
+    <button type="button" id="ok" disabled>Comenzar</button>`);
+  const i = $('#nombre');
+  i.oninput = () => { $('#ok').disabled = !i.value.trim(); };
+  i.onkeydown = ev => { if (ev.key === 'Enter') $('#ok').click(); };
+  on('ok', () => seguridad(i.value.trim()));
+}
+function seguridad(nombre) {
+  const lista = a => `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  pintar(`<h1>Antes de empezar</h1>
+    <div class="card"><h2>Habla con tu médico antes de comenzar si:</h2>${lista(['tienes una enfermedad del corazón o presión alta no controlada', 'sientes dolor en el pecho, mareos o desmayos', 'tuviste una cirugía, fractura o caída reciente', 'tienes osteoporosis, una prótesis o dolor articular fuerte'])}</div>
+    <div class="card"><h2>Durante el ejercicio:</h2>${lista(['respira siempre: suelta el aire al hacer fuerza', 'el cansancio muscular es normal; el dolor agudo en una articulación no', 'si sientes dolor en el pecho, mareo o falta de aire inusual: detente y pide ayuda'])}</div>
+    <p>${DESCARGO}</p>
+    <div class="card"><label class="check"><input type="checkbox" id="leido"><span>Leí esto y, si algo de la lista me aplica, ya lo conversé con mi médico.</span></label></div>
+    <button type="button" id="ok" disabled>Continuar</button>`);
+  $('#leido').onchange = ev => { $('#ok').disabled = !ev.target.checked; };
+  on('ok', () => evaluar(t => {
+    E = Coach.nuevoEstado(nombre, hoy());
+    Coach.registrarTest(E, t, hoy());
+    guardar();
+    puntoDePartida();
+  }));
+}
+
+function evaluar(alTerminar, salir) {
+  const t = { silla: null, pared: null, equilibrio: null };
+  const marco = (n, titulo, texto, cuerpo, clave, seguir) => {
+    pintar(`<p class="suave">Evaluación · prueba ${n} de 3</p><h1>${titulo}</h1><div class="card"><p>${texto}</p></div>
+      <div id="cuerpo" class="centro">${cuerpo}</div>
+      <button type="button" class="link" id="no">No puedo hacer esta prueba</button>
+      ${salir ? '<button type="button" class="link" id="salir">Salir sin guardar</button>' : ''}`);
+    on('no', () => { t[clave] = null; seguir(); });
+    on('salir', salir);
+  };
+  const contador = (clave, max, pregunta, seguir) => {
+    let v = 0;
+    $('#cuerpo').innerHTML = `<p class="grande">${pregunta}</p><div class="fila paso"><button type="button" id="menos" aria-label="Restar uno">−</button><output class="enorme" id="val">0</output><button type="button" id="mas" aria-label="Sumar uno">+</button></div><button type="button" id="ok">Guardar y seguir</button>`;
+    const mover = d => { v = Math.min(max, Math.max(0, v + d)); $('#val').textContent = v; };
+    on('menos', () => mover(-1));
+    on('mas', () => mover(1));
+    on('ok', () => { t[clave] = v; seguir(); });
+  };
+  const silla = () => {
+    marco(1, 'Pararse de la silla, 30 segundos', 'Silla firme contra la pared. Brazos cruzados sobre el pecho. Cuenta cuántas veces te paras por completo.',
+      '<button type="button" id="ir">Empezar 30 segundos</button>', 'silla', pared);
+    on('ir', () => cronometrar($('#cuerpo'), 30, () => contador('silla', 60, '¿Cuántas veces te paraste?', pared)));
+  };
+  const pared = () => {
+    marco(2, 'Flexiones en la pared', 'Haz todas las que puedas con buena técnica, sin apurarte. Detente cuando pierdas la forma (máximo 30).', '', 'pared', equilibrio);
+    contador('pared', 30, '¿Cuántas hiciste?', equilibrio);
+  };
+  const equilibrio = () => {
+    const fin = () => alTerminar(t);
+    marco(3, 'Equilibrio en un pie', 'Ponte junto a un mesón firme. Levanta un pie y mide cuánto aguantas sin afirmarte ni bajar el pie (máximo 30 segundos).',
+      '<div class="enorme" id="seg">0</div><p>segundos</p><button type="button" id="ir">▶ Empezar</button>', 'equilibrio', fin);
+    on('ir', () => {
+      const t0 = Date.now();
+      const listo = s => {
+        parar();
+        $('#cuerpo').innerHTML = `<div class="enorme">${s}</div><p>segundos</p><button type="button" id="ok">Guardar y seguir</button><button type="button" class="sec" id="otra">Repetir</button>`;
+        on('ok', () => { t.equilibrio = s; fin(); });
+        on('otra', equilibrio);
+      };
+      const b = $('#ir');
+      b.textContent = '⏹ Parar';
+      b.onclick = () => listo(Math.min(30, Math.floor((Date.now() - t0) / 1000)));
+      cuenta(() => t0 + 30000, resta => { $('#seg').textContent = 30 - resta; }, () => { bip(); vibrar(); listo(30); });
+    });
+  };
+  silla();
+}
+
+// 3-2-1 y luego cuenta regresiva con aviso al final.
+function cronometrar(el, seg, alFin, titulo = 'Segundos') {
+  const fase = (dur, rotulo, seguir) => {
+    el.innerHTML = `<p class="grande">${rotulo}</p><div class="enorme" id="seg" role="timer"></div>`;
+    const fin = Date.now() + dur * 1000;
+    cuenta(() => fin, s => { $('#seg').textContent = s; }, seguir);
+  };
+  fase(3, 'Prepárate', () => fase(seg, titulo, () => { bip(); vibrar(); alFin(); }));
+}
+
+function puntoDePartida() {
+  pintar(`<h1>Tu punto de partida</h1><div class="card">${Coach.plan(E).map(p => `<p><strong>${p.titulo}:</strong> ${p.nombre}</p>`).join('')}</div>
+    <p class="centro grande">⭐ +100 XP</p><button type="button" id="ok">Ir al inicio</button>`);
+  on('ok', inicio);
+}
+
+const PRUEBAS = [['silla', 'Pararse de la silla (30 s)', 'veces'], ['pared', 'Flexiones en la pared', 'flexiones'], ['equilibrio', 'Equilibrio en un pie', 'segundos']];
+function comparar(a, b) {
+  const v = x => x === null ? 'sin medir' : x;
+  return PRUEBAS.map(([k, titulo, u]) => {
+    if (a === b) return `<p><strong>${titulo}</strong><br>${v(b[k])}${b[k] === null ? '' : ' ' + u}</p>`; // una sola evaluación: nada que comparar
+    const d = a[k] === null || b[k] === null ? null : b[k] - a[k];
+    return `<p><strong>${titulo}</strong><br>Al inicio: ${v(a[k])} → Ahora: ${v(b[k])}${b[k] === null ? '' : ' ' + u}${d === null ? '' : ` <strong>(${d > 0 ? '+' : ''}${d})</strong>`}</p>`;
+  }).join('');
+}
+function reevaluar(volver) {
+  evaluar(t => {
+    const r = Coach.registrarTest(E, t, hoy());
+    guardar();
+    pintar(`<h1>Tu avance</h1><div class="card">${comparar(E.tests[0], E.tests[E.tests.length - 1])}</div>
+      <p class="centro grande">⭐ +${r.xp} XP</p>${fichasLogro(r.logros)}<button type="button" id="ok">Volver al inicio</button>`);
+    on('ok', inicio);
+  }, volver);
+}
+
+/* ---------- inicio, progreso, logros ---------- */
+function tarjetaNivel() {
+  const x = Coach.xpNivel(E.xp);
+  return `<div class="card centro"><div class="emoji">${x.emoji}</div><h2>${x.titulo}</h2><p>Nivel ${x.nivel}</p>
+    <div class="barra-xp" role="progressbar" aria-label="Experiencia" aria-valuemin="0" aria-valuemax="${x.siguiente}" aria-valuenow="${E.xp}"><div style="width:${100 * E.xp / x.siguiente}%"></div></div>
+    <p class="suave">${E.xp} / ${x.siguiente} XP</p></div>`;
+}
+function tarjetaSemana() {
+  const s = Coach.semana(E, hoy());
+  return `<div class="card centro"><h2>Esta semana</h2><div class="circulos" aria-hidden="true">${[1, 2, 3].map(i => `<span class="${i <= s.hechas ? 'lleno' : ''}">${i <= s.hechas ? '✓' : ''}</span>`).join('')}</div>
+    <p>${s.hechas} de ${s.meta} sesiones</p>${s.racha ? `<p class="grande">🔥 Racha: ${plural(s.racha, 'semana', 'semanas')}</p>` : ''}</div>`;
+}
+function inicio() {
+  const h = hoy();
+  const entreno = E.sesiones.some(s => s.fecha === h);
+  const ayer = new Date();
+  ayer.setDate(ayer.getDate() - 1);
+  pintar(`<h1>Hola, ${esc(E.nombre)}</h1>${tarjetaNivel()}
+    ${entreno ? '<div class="card">✅ Hoy ya entrenaste. Descansar también te hace más fuerte.</div>'
+      : E.sesiones.some(s => s.fecha === Coach.fechaLocal(ayer)) ? '<div class="card">Ayer entrenaste: lo ideal es dejar un día de descanso.</div>' : ''}
+    <button type="button" id="empezar"${entreno ? ' class="sec"' : ''}>${entreno ? 'Entrenar de nuevo' : '💪 Empezar sesión'}</button>
+    ${tarjetaSemana()}
+    ${Coach.testPendiente(E, h) ? '<div class="card"><h2>🎯 Toca medir tu progreso (5 minutos)</h2><button type="button" class="sec" id="medir">Medir ahora</button></div>' : ''}`, 'inicio');
+  on('empezar', empezar);
+  on('medir', () => reevaluar(inicio));
+}
+function progreso() {
+  const ultimo = E.tests[E.tests.length - 1];
+  const credito = ATRIBUCION.replace('CC BY-SA 4.0', '<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener">$&</a>');
+  pintar(`<h1>Progreso</h1>
+    <div class="card"><h2>Evaluaciones</h2>${ultimo ? comparar(E.tests[0], ultimo) + `<p class="suave">Última: ${ultimo.fecha.split('-').reverse().join('-')}</p>` : ''}
+      <button type="button" class="sec" id="medir">Repetir evaluación</button></div>
+    <div class="card"><h2>Tus ejercicios</h2>${Coach.plan(E).map(p => `<p><strong>${p.titulo}</strong> · Nivel ${p.lvl + 1} de ${p.totalNiveles}<br>${p.nombre}<br>${p.sets} × ${p.objetivo}${p.unidad === 'seg' ? ' s' : ''}${p.porLado ? ' por lado' : ''}</p>`).join('')}</div>
+    <div class="card"><p>Sesiones totales: <strong>${E.sesiones.length}</strong></p>
+      <label class="check"><input type="checkbox" id="voz"${E.voz ? ' checked' : ''}><span>Voz del entrenador</span></label></div>
+    <div class="card"><h2>Respaldo</h2><button type="button" class="sec" id="respaldar">Guardar respaldo</button><p id="aviso" role="status"></p>
+      <label for="pegado">Pega aquí un respaldo</label><textarea id="pegado"></textarea>
+      <button type="button" class="sec" id="restaurar">Restaurar respaldo</button></div>
+    <p class="suave">${DESCARGO}</p><p class="suave">${credito}</p>`, 'progreso');
+  on('medir', () => reevaluar(progreso));
+  $('#voz').onchange = ev => { E.voz = ev.target.checked; guardar(); };
+  on('respaldar', async () => {
+    const text = JSON.stringify(E);
+    const aviso = m => { $('#aviso').textContent = m; };
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+    } catch (err) { if (err.name === 'AbortError') return; }
+    try {
+      await navigator.clipboard.writeText(text);
+      aviso('Respaldo copiado. Pégalo en un mensaje o en una nota para guardarlo.');
+    } catch (_) {
+      $('#pegado').value = text;
+      $('#pegado').select();
+      aviso('Copia el texto del cuadro de abajo y guárdalo.');
+    }
+  });
+  on('restaurar', () => {
+    let s = null;
+    try { s = JSON.parse($('#pegado').value); } catch (_) {}
+    if (!Coach.valido(s)) { $('#aviso').textContent = 'Ese texto no es un respaldo de Roble. No se cambió nada.'; return; }
+    if (!confirm(`¿Reemplazar tus datos actuales por el respaldo de ${s.nombre}?`)) return;
+    delete s.enCurso;
+    E = s;
+    guardar();
+    inicio();
+  });
+}
+function fichasLogro(ids) {
+  return Coach.LOGROS.filter(l => ids.includes(l.id)).map(l => `<div class="card centro"><div class="emoji">${l.emoji}</div><h2>Nuevo logro: ${l.titulo}</h2><p>${l.desc}</p></div>`).join('');
+}
+function logros() {
+  pintar(`<h1>Logros</h1><div class="logros">${Coach.LOGROS.map(l => {
+    const f = E.logros[l.id];
+    return `<div class="card${f ? '' : ' falta'}"><div class="emoji">${l.emoji}</div><strong>${l.titulo}</strong><br>${f ? f.split('-').reverse().join('-') : l.desc}</div>`;
+  }).join('')}</div>`, 'logros');
+}
+
+/* ---------- sesión ---------- */
+// E.enCurso = { fecha, i (-1 = calentamiento), hechas, res, fase, fin }
+function empezar() {
+  E.enCurso = { fecha: hoy(), i: -1, hechas: 0, res: [], fase: 'calent', fin: 0 };
+  guardar();
+  seguirSesion();
+}
+function seguirSesion(prefijo = '') {
+  if (!enSesion) { enSesion = true; despierto(); }
+  const f = E.enCurso.fase;
+  if (f === 'calent') calentamiento();
+  else if (f === 'descanso') descanso();
+  else if (f === 'como') comoEstuvo();
+  else if (f === 'dolor') avisoDolor();
+  else ejercicio(prefijo);
+}
+function paso(cambios, prefijo) {
+  Object.assign(E.enCurso, cambios);
+  guardar();
+  seguirSesion(prefijo);
+}
+function salirSesion() {
+  delete E.enCurso;
+  enSesion = false;
+  soltar();
+  guardar();
+}
+function calentamiento() {
+  pintar(`<h1>Calentamiento</h1>${Coach.CALENTAMIENTO.map(c => `<div class="card">${caja(Coach.frames(c.img))}<strong>${c.nombre}</strong></div>`).join('')}
+    <div class="card">⚠️ ${ALERTA}</div><div class="accion"><button type="button" id="ok">Estoy listo</button></div><button type="button" class="link" id="volver">Volver al inicio</button>`);
+  animar();
+  on('ok', () => paso({ i: 0, fase: 'ejercicio' }));
+  on('volver', () => { salirSesion(); inicio(); });
+}
+function ejercicio(prefijo) {
+  const s = E.enCurso, p = Coach.plan(E)[s.i];
+  const unidad = p.unidad === 'seg' ? 'segundos' : 'repeticiones';
+  const lado = p.porLado ? ' por lado' : '';
+  pintar(`<div class="fila"><p class="suave">Ejercicio ${s.i + 1} de 7 · ${p.titulo}</p><button type="button" class="sec voz" id="voz"></button></div>
+    <h1>${p.nombre}</h1><p class="suave">Nivel ${p.lvl + 1} de ${p.totalNiveles}</p>${caja(p.img)}
+    <div class="card"><ul>${p.claves.map(c => `<li>${c}</li>`).join('')}</ul></div>
+    <div class="accion"><p>Serie ${s.hechas + 1} de ${p.sets}</p><p class="grande">${p.objetivo} ${unidad}${lado}</p>
+      <div id="cuerpo"><button type="button" id="ok">${p.unidad === 'seg' ? '▶ Empezar' : '✔ Serie lista'}</button></div></div>
+    <button type="button" class="link" id="saltar">Saltar este ejercicio</button>`);
+  animar();
+  const rotuloVoz = () => {
+    $('#voz').textContent = E.voz ? '🔊' : '🔇';
+    $('#voz').setAttribute('aria-label', E.voz ? 'Apagar la voz' : 'Encender la voz');
+  };
+  rotuloVoz();
+  on('voz', () => { E.voz = !E.voz; guardar(); rotuloVoz(); if (!E.voz) try { speechSynthesis.cancel(); } catch (_) {} });
+  const lista = () => {
+    const hechas = s.hechas + 1;
+    paso(hechas < p.sets ? { hechas, fase: 'descanso', fin: Date.now() + p.descanso * 1000 } : { hechas, fase: 'como' });
+  };
+  on('ok', () => {
+    if (p.unidad !== 'seg') return lista();
+    const el = $('#cuerpo');
+    $('#saltar').textContent = 'Detener';
+    $('.accion').append($('#saltar')); // a la vista mientras corre el reloj
+    on('saltar', () => ejercicio(''));
+    cronometrar(el, p.objetivo, !p.porLado ? lista : () => {
+      el.innerHTML = '<p class="grande">Cambia de lado</p><div class="enorme" id="seg"></div>';
+      const fin = Date.now() + 5000;
+      cuenta(() => fin, n => { $('#seg').textContent = n; }, () => cronometrar(el, p.objetivo, lista, 'Segundo lado'));
+    }, p.porLado ? 'Primer lado' : 'Segundos');
+  });
+  on('saltar', () => registrar(null));
+  decir(`${prefijo}${p.nombre}. ${p.sets} series de ${p.objetivo} ${unidad}${lado}.`);
+}
+function descanso() {
+  const s = E.enCurso, p = Coach.plan(E)[s.i];
+  pintar(`<div class="centro"><h1>Descansa</h1><div class="enorme" id="seg" role="timer"></div><p>Respira tranquilo. Sigue la serie ${s.hechas + 1} de ${p.sets}.</p></div>
+    <button type="button" id="ok">Saltar descanso</button><button type="button" class="sec" id="mas">+30 s</button>`);
+  const seguir = () => paso({ fase: 'ejercicio' }, 'Vamos con la siguiente serie. ');
+  on('ok', seguir);
+  on('mas', () => { s.fin = Math.max(s.fin, Date.now()) + 30000; guardar(); });
+  cuenta(() => s.fin, n => { $('#seg').textContent = n; }, () => { bip(); vibrar(); seguir(); });
+}
+function comoEstuvo() {
+  const p = Coach.plan(E)[E.enCurso.i];
+  pintar(`<p class="suave">${p.titulo}: ${p.nombre}</p><h1>¿Cómo estuvo?</h1>
+    ${[['facil', '😀 Fácil: me sobraba mucho'], ['bien', '🙂 Bien: exigente pero cómodo'], ['dificil', '😤 Difícil: llegué justo'], ['nopude', '😓 No pude terminar'], ['dolor', '⚠️ Sentí dolor, no solo cansancio']]
+      .map(([id, t]) => `<button type="button" class="opcion${id === 'dolor' ? ' peligro' : ''}" data-r="${id}">${t}</button>`).join('')}`);
+  document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => b.dataset.r === 'dolor' ? paso({ fase: 'dolor' }) : registrar(b.dataset.r));
+}
+function avisoDolor() {
+  pintar(`<h1>⚠️ Cuida esa articulación</h1><div class="card"><p>El dolor en una articulación no es normal. La próxima vez este ejercicio será más suave. Si se repite, consulta a tu médico o kinesiólogo.</p></div>
+    <button type="button" id="ok">Entendido, continuar</button>`);
+  on('ok', () => registrar('dolor'));
+}
+function registrar(resultado) {
+  const s = E.enCurso;
+  s.res.push({ id: Coach.MOVS[s.i].id, series: s.hechas, resultado });
+  if (s.i + 1 < Coach.MOVS.length) return paso({ i: s.i + 1, hechas: 0, fase: 'ejercicio' });
+  const r = Coach.terminarSesion(E, s.res, hoy());
+  salirSesion();
+  resumen(r);
+}
+function resumen(r) {
+  const x = Coach.xpNivel(E.xp), s = Coach.semana(E, hoy());
+  const titulo = id => Coach.MOVS.find(m => m.id === id).titulo;
+  const linea = { sube: e => `⬆️ ${titulo(e.id)}: ahora «${e.nombre}»`, baja: e => `↩️ ${titulo(e.id)}: volvemos a «${e.nombre}» para hacerlo bien`, max: e => `🏆 ${titulo(e.id)}: ¡dominado!` };
+  pintar(`<div class="centro"><h1>¡Sesión completada!</h1><p class="grande">⭐ +${r.xp} XP</p>
+    ${r.nivelDespues > r.nivelAntes ? `<p class="grande">🎉 ¡Subiste a nivel ${x.nivel}: ${x.titulo}!</p>` : ''}</div>
+    ${tarjetaNivel()}
+    ${r.eventos.length ? `<div class="card">${r.eventos.map(e => `<p>${linea[e.evento](e)}</p>`).join('')}</div>` : ''}
+    ${fichasLogro(r.logros)}${tarjetaSemana()}
+    <button type="button" class="sec" id="compartir">Compartir con mi familia</button><button type="button" id="ok">Volver al inicio</button>`);
+  on('ok', inicio);
+  on('compartir', async () => {
+    const text = `💪 ${E.nombre} completó su sesión n.º ${E.sesiones.length} en Roble. Nivel ${x.nivel} (${x.titulo}). Racha: ${plural(s.racha, 'semana', 'semanas')}.`;
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+    } catch (err) { if (err.name === 'AbortError') return; }
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  });
+  decir('¡Sesión completada! Buen trabajo.');
+  if (!quieto() && r.xp) confeti();
+}
+function confeti() {
+  for (let i = 0; i < 40; i++) {
+    const c = document.createElement('i');
+    c.className = 'confeti';
+    c.style.cssText = `left:${Math.random() * 100}vw;background:${['#F9A825', '#1B5E20', '#B3261E'][i % 3]};animation-delay:${Math.random()}s`;
+    c.onanimationend = () => c.remove();
+    document.body.append(c);
+  }
+}
+
+/* ---------- arranque ---------- */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (enSesion) despierto();
+  else if (pantalla === 'inicio') inicio(); // puede haber cambiado el día
+});
+const c = E && E.enCurso;
+if (!E) bienvenida();
+else if (c && c.fecha === hoy() && Array.isArray(c.res) && c.i >= -1 && c.i < Coach.MOVS.length) seguirSesion();
+else { delete E.enCurso; inicio(); }
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(() => {});
+</script>
+</body>
+</html>
